@@ -12,9 +12,11 @@ import { UNCUT_NAME, uncutLine, uncutOf } from '../../../pob-builds/uncut'
 const line = (text: string, tone: TipTone): TipLine => [{ text, tone }]
 const present = (sections: TipLine[][]) => sections.filter(s => s.length)
 
-// "also" only under a normal quality line (Arctic Armour has none).
-export const GEMLING_QUALITY_LABEL = 'With Advanced Thaumaturgy (Gemling), 20% Quality also grants:'
-export const GEMLING_ONLY_LABEL = 'With Advanced Thaumaturgy (Gemling), 20% Quality grants:'
+// The Gemling quality heading: short and dim, so it reads as extra and not
+// as the game's own heading; its line keeps the game's mod blue (Guy, 13 Dec,
+// pick B). Without a normal quality line it says it's quality.
+export const GEMLING_LABEL = 'Gemling (Advanced Thaumaturgy):'
+export const GEMLING_ONLY_LABEL = 'Gemling (Advanced Thaumaturgy), 20% Quality:'
 
 const GEM_FRAME: Record<NonNullable<Poe2Gem['attr']>, TipFrame> = { strength: 'gem-r', dexterity: 'gem-g', intelligence: 'gem-b' }
 
@@ -72,7 +74,7 @@ export function poe2GemTip (name: string, g: Poe2Gem, more: { levels?: Poe2GemLe
       L?.quality ? [line('Additional Effects From 20% Quality:', 'label'), line(L.quality, 'mod')] : [],
       // What quality also adds for a Gemling Legionnaire with Advanced
       // Thaumaturgy (the game files' second quality stats).
-      L?.altQuality ? [line(L.quality ? GEMLING_QUALITY_LABEL : GEMLING_ONLY_LABEL, 'label'), line(L.altQuality, 'mod')] : [],
+      L?.altQuality ? [line(L.quality ? GEMLING_LABEL : GEMLING_ONLY_LABEL, 'dim'), line(L.altQuality, 'mod')] : [],
       // Where it comes from, in words: the hover tooltip ignores the mouse, so
       // the badge's own title can't be read there (Guy, 13 Dec, pick A). With
       // no uncut gem (lineage, granted), this line is all there is.

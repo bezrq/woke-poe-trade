@@ -35,6 +35,9 @@ const level = ref<number | null>(null)
 // Another item: back to its own level. (A new model of the same gem, from a
 // price update, keeps the level the wheel picked.)
 watch(() => props.model.name, () => { level.value = null })
+// The level shown, for a level table under it (Ctrl+Space lights that row).
+const emit = defineEmits<{ (e: 'level', level: number | null): void }>()
+watch(level, l => emit('level', l))
 const shown = computed(() => level.value != null && props.at ? props.at(level.value) : props.model)
 
 // level-wheel.ts: at either end the wheel isn't taken, so the pane scrolls on
