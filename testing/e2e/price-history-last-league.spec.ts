@@ -140,13 +140,19 @@ test('PoE 1: last league as a dashed line on the League chart, "day 9" at today'
   await expect(line).toHaveCount(0)
   await expect(panel.locator('[data-league-day]')).toHaveCount(0)
   await expect(panel.locator('[data-chart-legend]')).toHaveCount(0)
-  // No two-line card here: this range keeps its own dot titles.
+  // No two-league card here: the hover reads the point under the mouse, its
+  // date and its price in divines and chaos (Guy, 14 Dec).
   const week = (await panel.locator('svg[aria-label="Price history, 7 days"]').boundingBox())!
   await overlay.page.mouse.move(week.x + week.width / 2, week.y + week.height / 2)
-  await overlay.page.waitForTimeout(700)
+  await expect(panel.locator('[data-chart-guide]')).toHaveCount(1)
+  await expect(panel.locator('[data-hover-dot]')).toHaveCount(1)
+  const pointCard = overlay.page.locator('[role="tooltip"][data-w-popup]')
+  await expect(pointCard).toContainText(/\d div/)
+  await expect(pointCard).toContainText(/\d c\b/)
   await expect(overlay.page.locator('[role="tooltip"]', { hasText: /Covens|last league/ })).toHaveCount(0)
-  await expect(panel.locator('[data-chart-guide]')).toHaveCount(0)
+  await overlay.snap('price history point hover')
   await overlay.page.mouse.move(0, 0)
+  await expect(panel.locator('[data-chart-guide]')).toHaveCount(0)
   // Asked once: the same item again is answered from the day's copy.
   await panel.getByText('League', { exact: true }).click()
   await expect(line).toHaveCount(1)
@@ -233,7 +239,7 @@ test('PoE 2 unique: no last-league line and nothing asked of poe.ninja for it', 
   const panel = overlay.widget('price-check')
   await expect(panel).toContainText('Mageblood', { timeout: 20_000 })
   // Its chart is drawn (poe.ninja's week for a PoE 2 unique): hovering it shows
-  // no last-league card, no guide, and breaks nothing.
+  // no last-league card, only the point's own card, its price in exalts too.
   await panel.getByTestId('price-ninja-chip').click({ timeout: 10_000 })
   const chart = panel.locator('svg[aria-label^="Price history"]')
   await expect(chart).toBeVisible()
@@ -243,8 +249,10 @@ test('PoE 2 unique: no last-league line and nothing asked of poe.ninja for it', 
     await overlay.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
     await overlay.page.waitForTimeout(700)
     await expect(overlay.page.locator('[role="tooltip"]', { hasText: /last league/i })).toHaveCount(0)
-    await expect(panel.locator('[data-chart-guide]')).toHaveCount(0)
+    await expect(panel.locator('[data-chart-guide]')).toHaveCount(1)
+    await expect(overlay.page.locator('[role="tooltip"][data-w-popup]')).toContainText(/\d ex/)
     await overlay.page.mouse.move(0, 0)
+    await expect(panel.locator('[data-chart-guide]')).toHaveCount(0)
   }
   await hoverChart()
   // The League range too, when PoE 2 offers it: still no last league.

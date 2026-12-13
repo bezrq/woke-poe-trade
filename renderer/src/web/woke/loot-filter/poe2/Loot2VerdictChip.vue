@@ -4,7 +4,7 @@
     <i class="fas fa-adjust" :class="$style.icon" /> {{ DIFF_NAMES[shadowDiff.diff!] }}
   </span>
   <button v-if="verdict?.tone === 'quiet'" type="button" :class="$style.quiet" aria-haspopup="menu" data-loot2-verdict
-    :title="verdict.title" aria-label="Loot filter: go to its step or hide it" @click="openFixMenu"><i :class="verdict.icon" /></button>
+    :title="verdict.title" aria-label="Loot filter: go to its step or hide it" data-filter-shown @click="openFixMenu"><i :class="verdict.icon" /> Shown</button>
   <span v-else-if="verdict" :class="[$style.chip, $style[verdict.tone]]" :title="verdict.title" data-loot2-verdict>
     <i :class="[verdict.icon, $style.icon]" />
     {{ verdict.label }}
@@ -180,6 +180,7 @@ async function runFix (store: Loot2Store, fix: Loot2Fix) {
 }
 .fix:hover { background: var(--w-accent); color: var(--w-accent-fg); }
 .quiet {
+  white-space: nowrap;
   margin-left: 0.5rem;
   padding: 0 4px;
   border-radius: var(--w-r-pill);
