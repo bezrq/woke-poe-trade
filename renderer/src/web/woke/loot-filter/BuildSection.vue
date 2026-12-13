@@ -6,30 +6,42 @@
     <div :class="$style.row" data-levelling-build>
       <span :class="$style.lab">Build type</span>
       <WDropChip :model-value="w.archetype" :options="ARCH" title="Build type" data-levelling-build-type @update:model-value="setArchetype" />
-      <span :class="$style.lab" style="min-width: 0;">Armour</span>
-      <div :class="$style.chips" style="flex: 0 1 auto;" data-levelling-defences>
-        <WChip v-for="d in DEFENCE_CHIPS" :key="d.bit" clickable :active="(defs & d.bit) !== 0" :aria-pressed="(defs & d.bit) !== 0" @click="toggleDef(d.bit)">{{ d.label }}</WChip>
-      </div>
       <WInfo text="The gear that shows while levelling.
 - Other builds' white and blue gear hides; their rares show Small.
-- Auto (PoB) reads your active PoB build." />
+- Auto (PoB) reads your active PoB build.
+- Off-hands follow your weapons (a shield with a one-hander, a quiver with a bow) until you click one." />
     </div>
-    <div :class="$style.row">
-      <span :class="$style.lab">Weapons</span>
-      <div :class="$style.chips" data-levelling-weapons>
-        <WChip v-for="k in weaponClasses" :key="k" clickable :active="kept.includes(k)" :aria-pressed="kept.includes(k)" @click="toggleWeapon(k)">{{ k }}</WChip>
+    <!-- Guy's pick B (2026-12-13): stash-style tiles, a base's art over a
+         short name, in boxes by slot and hands. -->
+    <div :class="$style.boxes">
+      <div :class="$style.box">
+        <span :class="$style.glab">Armour</span>
+        <div :class="$style.tiles" data-levelling-defences>
+          <button v-for="d in DEFENCE_CHIPS" :key="d.bit" type="button" :class="[$style.tile, (defs & d.bit) !== 0 && $style.on]" :aria-pressed="(defs & d.bit) !== 0" :aria-label="d.label" :title="d.label" @click="toggleDef(d.bit)">
+            <WIcon :item="defenceArt(d.label)" :title="d.label" size="lg" aria-hidden="true" /><span>{{ d.label }}</span>
+          </button>
+        </div>
       </div>
-    </div>
-    <div :class="$style.row">
-      <span :class="$style.lab">Off-hand</span>
-      <div :class="$style.chips" style="flex: 0 1 auto;" data-levelling-offhands>
-        <WChip v-for="k in offKinds" :key="k.key" clickable :active="tpl.offHands.includes(k.key)" :aria-pressed="tpl.offHands.includes(k.key)" :data-offhand="k.key" @click="toggleOff(k.key)">{{ k.label }}</WChip>
+      <div :class="$style.contents" data-levelling-weapons>
+        <div v-for="g in weaponGroups" :key="g.key" :class="$style.box" :data-weapon-group="g.key">
+          <span :class="$style.glab">{{ g.label }}</span>
+          <div :class="$style.tiles">
+            <button v-for="k in g.classes" :key="k" type="button" :class="[$style.tile, !weaponArt(k).flat && $style.tilt, kept.includes(k) && $style.on]" :aria-pressed="kept.includes(k)" :aria-label="k" :title="k" @click="toggleWeapon(k)">
+              <WIcon :item="weaponArt(k).art" :title="k" size="lg" aria-hidden="true" /><span>{{ weaponArt(k).short }}</span>
+            </button>
+          </div>
+        </div>
       </div>
-      <WButton v-if="tpl.offHandsPicked" size="sm" data-levelling-offhands-follow @click="p.weapons = followOffHands(w)">Follow my weapons</WButton>
-      <span v-else class="text-xs w-faint">follows your weapons</span>
-      <WInfo text="The off-hands that show while levelling, white and blue, like your armour.
-- By default they follow your weapons: a shield with a one-hander, a quiver with a bow.
-- Click one to pick them yourself." />
+      <div :class="$style.box">
+        <span :class="$style.glab">Off-hand</span>
+        <div :class="$style.tiles" data-levelling-offhands>
+          <button v-for="k in offKinds" :key="k.key" type="button" :class="[$style.tile, tpl.offHands.includes(k.key) && $style.on]" :aria-pressed="tpl.offHands.includes(k.key)" :aria-label="k.label" :title="k.label" :data-offhand="k.key" @click="toggleOff(k.key)">
+            <WIcon :item="offHandArt(k.key).art" :title="k.label" size="lg" aria-hidden="true" /><span>{{ k.label }}</span>
+          </button>
+        </div>
+        <button v-if="tpl.offHandsPicked" type="button" :class="$style.follow" data-levelling-offhands-follow @click="p.weapons = followOffHands(w)">Picked by hand · follow my weapons</button>
+        <span v-else :class="$style.note">Follows your weapons</span>
+      </div>
     </div>
 
     <template v-if="input">
@@ -57,7 +69,8 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { WButton, WChip, WDropChip, WInfo } from '../ui'
+import { WChip, WDropChip, WIcon, WInfo } from '../ui'
+import { defenceArt, groupWeapons, offHandArt, weaponArt } from './build-chip-art'
 import LabelPreview from './LabelPreview.vue'
 import type { LootFilterWidget } from './widget'
 import type { LootFilterStore } from './store'
@@ -81,6 +94,7 @@ const ARCH = ARCHETYPES.filter(a => a.key !== 'custom').map(a => ({ value: a.key
 // This game's weapon classes and levelling end (build-rules.ts).
 const game = gameBuildRules()
 const weaponClasses = game.weaponClasses
+const weaponGroups = groupWeapons(weaponClasses)
 const kept = computed(() => archetypeClasses(p.value, input.value?.weaponClasses ?? null) ?? weaponClasses)
 const defs = computed(() => lvDefences(c.value, w.value, input.value?.rareBases ?? []))
 function setArchetype (v: string) {
@@ -128,7 +142,28 @@ const buildRows = computed(() => {
 .wrap { display: flex; flex-direction: column; gap: 6px; }
 .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 0 var(--w-pad); }
 .lab { font-size: var(--w-fs-sm); color: var(--w-dim); min-width: 6em; }
-.chips { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.boxes { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 var(--w-pad); }
+.contents { display: contents; }
+.box { display: flex; flex-direction: column; gap: 6px; padding: 5px 8px 8px; border: 1px solid var(--w-line); background: var(--w-well, transparent); min-width: 0; }
+.glab { font-size: var(--w-fs-xs); color: var(--w-dim); }
+.note { font-size: var(--w-fs-xs); color: var(--w-faint); }
+.follow { align-self: flex-start; font-size: var(--w-fs-xs); color: var(--w-accent); text-decoration: underline; background: none; border: 0; padding: 0; cursor: pointer; }
+.follow:hover { color: var(--w-gold-hi, var(--w-fg)); }
+.tiles { display: flex; flex-wrap: wrap; gap: 4px; }
+/* A tile: the base's art over its short name, the chip look in a square. */
+.tile { min-width: 4.4em; max-width: 7em; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 4px 3px;
+  font-family: var(--w-label); font-size: max(var(--w-fs-sm), 13px); line-height: 1.1; letter-spacing: 0.03em; text-align: center;
+  color: var(--w-dim); background: var(--w-chip-ground); border: 1px solid var(--w-chip-line); border-radius: var(--w-r-sm); cursor: pointer; }
+.tile:hover { color: var(--w-gold-hi, var(--w-fg)); border-color: var(--w-frame-hi, var(--w-line-strong)); }
+.tile:focus-visible { outline: 1px solid var(--w-accent); outline-offset: 1px; }
+.tile.on { color: var(--w-gold-hi, var(--w-accent)); border-color: var(--w-frame-hi, var(--w-accent)); background: var(--w-chip-on); }
+.tile > span { overflow-wrap: anywhere; }
+.tile :global(.w-game-icon) { width: calc(var(--w-icon-lg) * 1.4) !important; height: calc(var(--w-icon-lg) * 1.4) !important; object-fit: contain; }
+/* Unpicked tiles grey their art so the picked ones stand out. */
+.tile:not(.on) :global(.w-game-icon) { opacity: 0.5; filter: grayscale(0.7); }
+/* Long weapons: the game draws them nearly upright in a 1x3 or 2x4 box,
+   a thin line at this size; tilted and scaled they fill the tile. */
+.tilt :global(.w-game-icon) { transform: rotate(30deg) scale(1.3); }
 .intro { padding: 8px var(--w-pad) 2px; max-width: 60rem; }
 .ruleRow { display: flex; align-items: center; gap: 10px; padding: 6px var(--w-pad); border-bottom: 1px solid var(--w-line-soft); }
 </style>
