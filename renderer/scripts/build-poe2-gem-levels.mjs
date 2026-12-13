@@ -1,6 +1,7 @@
 // Builds public/data/poe2/gem-levels.json: each PoE 2 gem's numbers at levels
 // 1, 5, 10, 15 and 20 (cost, cooldown, reservation, what it deals or does),
-// its lines that never change, its quality line, and the supports GGG
+// its lines that never change, its quality line (and the Gemling's extra one,
+// altQuality), and the supports GGG
 // recommends for it. From the game's own files (scripts/game-data/poe2-gems.mjs),
 // or with --repoe from RePoE's PoE 2 export of them
 // (https://repoe-fork.github.io/poe2/skill_gems.min.json and skills.min.json).
@@ -10,6 +11,8 @@
 //   node scripts/build-poe2-gem-levels.mjs [--repoe]
 //
 // RePoE's export is cached in .poe2-repoe-cache/; delete it to read it again.
+// RePoE's export has no Gemling quality lines (alt_quality_stats): a --repoe
+// build leaves every altQuality out.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -182,6 +185,12 @@ export function readGems (gems, skills, known) {
       for (const s of [skill, ...granted]) {
         const q = qualityLine(s.stat_sets?.[0]?.static?.quality_stats?.[0])
         if (q) { entry.quality = q; break }
+      }
+      // What quality also adds with the Gemling Legionnaire's Advanced
+      // Thaumaturgy (the game's AltStats), the same way.
+      for (const s of [skill, ...granted]) {
+        const q = qualityLine(s.stat_sets?.[0]?.static?.alt_quality_stats?.[0])
+        if (q) { entry.altQuality = q; break }
       }
       // A support that also grants a skill (Overchannel, Impending Doom), or a
       // skill that supports others (Projected Mirage): the support's lines
