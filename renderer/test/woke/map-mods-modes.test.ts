@@ -5,7 +5,7 @@ import { fixture, loadGameData, parseItem } from '../helpers/game-data'
 import { allAreaMods, chartMods, heistMods, modsForMode, rateSavedMods, sameSenseWordings, tier17Mods } from '@/web/woke/map-mods/data'
 import { profileRegex } from '@/web/woke/map-mods/search'
 import { MAX_SEARCH_LENGTH } from '@/web/woke/map-mods/regex'
-import { DEFAULT_JUICE_WEIGHTS, defaultProfile, modListRows, setSearchOption, withModRating } from '@/web/woke/map-mods/rules'
+import { DEFAULT_JUICE_WEIGHTS, defaultProfile, modListRows, setSearchOption, withModRating, withOtherWordings } from '@/web/woke/map-mods/rules'
 import type { MapModProfile } from '@/web/woke/map-mods/rules'
 import { checkMap, isMapLike } from '@/web/woke/map-mods/check'
 import { importAptOnce } from '@/web/woke/map-mods/widget'
@@ -389,5 +389,82 @@ describe('a rating carries only to wordings that say the same thing', () => {
     const p = profile({ 'Monsters have #% increased Area of Effect': 'deadly' })
     expect(rateSavedMods([{ matcher: 'Monsters have #% reduced Area of Effect' }], p)[0].rating).toBe('ok')
     expect(rateSavedMods([{ matcher: 'Monsters have #% increased Area of Effect' }], p)[0].rating).toBe('deadly')
+  })
+})
+
+// Since the stat reader tries the longest run of lines first (PR 1521), this
+// mod reads as one two-line stat. Ratings, the "T17 run-killers" group and the
+// chart list name its lines alone, which must still count.
+describe('a mod worded over two lines', () => {
+  const ACT = "Monsters' Action Speed cannot be modified to below Base Value"
+  const MOV = "Monsters' Movement Speed cannot be modified to below Base Value"
+  // A real T16 map sold through trade (testing/fixtures/drops/poe1-drops.json,
+  // "Whispering Carving"), written as its Ctrl+Alt+C copy.
+  const map = (tier: number) => parseItem(`Item Class: Maps
+Rarity: Rare
+Whispering Carving
+Map (Tier ${tier})
+--------
+Map Tier: ${tier}
+Item Quantity: +64% (augmented)
+Item Rarity: +38% (augmented)
+Monster Pack Size: +22% (augmented)
+--------
+Item Level: 86
+--------
+Monster Level: 83
+--------
+{ Prefix Modifier "Savage" (Tier: 1) — Damage }
+23% increased Monster Damage
+{ Suffix Modifier "of Impedance" }
+${ACT}
+${MOV}
+{ Suffix Modifier "of Balance" }
+Monsters cannot be Stunned
+--------
+Travel to this Map by using it in a personal Map Device. Maps can only be used once.`)
+  const chart = () => parseItem(fixture('items/chart-sandy-seabed.txt')
+    .replace('{ Prefix Modifier "Splitting" (Tier: 1) }\nMonsters fire 2 additional Projectiles', `{ Suffix Modifier "of Impedance" }\n${ACT}\n${MOV}`))
+
+  it('reads it as one mod', () => {
+    const res = checkMap(map(16), widget(profile({})))
+    expect(res.verdict.mods.map(m => m.matcher)).toContain(`${ACT}\n${MOV}`)
+    expect(res.unknown).toEqual([])
+  })
+
+  it('a rating on either line skips the map, at T16 and T17', () => {
+    for (const tier of [16, 17]) {
+      expect(checkMap(map(tier), widget(profile({ [ACT]: 'deadly' }))).verdict.verdict).toBe('skip')
+      expect(checkMap(map(tier), widget(profile({ [MOV]: 'warn' }))).verdict.verdict).toBe('careful')
+    }
+    expect(checkMap(map(16), widget(profile({}))).verdict.verdict).toBe('run')
+  })
+
+  it('a rating on the two-line mod itself counts too', () => {
+    expect(checkMap(map(17), widget(profile({ [`${ACT}\n${MOV}`]: 'deadly' }))).verdict.verdict).toBe('skip')
+  })
+
+  it('a chart rates it by its line from the chart list', () => {
+    expect(chartMods()).toContain(ACT)
+    const item = chart()
+    expect(checkMap(item, widget(profile({}))).unknown).toEqual([])
+    expect(checkMap(item, widget(profile({}, { chartRatings: { [ACT]: 'deadly' } }))).verdict.verdict).toBe('skip')
+  })
+
+  it('a saved map (death recap) counts a rating on a line', () => {
+    expect(rateSavedMods([{ matcher: `${ACT}\n${MOV}` }], profile({ [ACT]: 'deadly' }))[0].rating).toBe('deadly')
+  })
+})
+
+describe('a two-line mod whose lines are rated apart', () => {
+  it('takes the worst line rating, not the first one found', () => {
+    const two = 'Line one\nLine two'
+    const out = withOtherWordings({ 'Line one': 'good', 'Line two': 'deadly' }, [{ matcher: two, wordings: ['Line one', 'Line two'] }])
+    expect(out[two]).toBe('deadly')
+  })
+  it('keeps a rating on the mod itself', () => {
+    const two = 'Line one\nLine two'
+    const out = withOtherWordings({ [two]: 'good', 'Line two': 'deadly' }, [{ matcher: two, wordings: ['Line one', 'Line two'] }])
+    expect(out[two]).toBe('good')
   })
 })
