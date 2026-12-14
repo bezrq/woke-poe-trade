@@ -9,8 +9,9 @@
 //                          continue: true, which travels anyway
 //   { error: { code, message } } (also with HTTP 200) -> refused
 // main/src/proxy.ts adds the Origin and Referer this endpoint wants.
-import { shallowReactive } from 'vue'
+import { shallowReactive, shallowRef } from 'vue'
 import { Host } from '@/web/background/IPC'
+import { hostRequest } from '@/web/woke/shared/host'
 import { getTradeEndpoint } from '@/web/price-check/trade/common'
 import { tradeApiPath } from '@/web/price-check/trade/poe2-trade'
 
@@ -98,6 +99,43 @@ export async function travelToHideout (token: string): Promise<void> {
     travelStates.set(token, readReply(res.status, json, Number.isFinite(retry) && retry > 0 ? retry : null))
   } catch (e) {
     travelStates.set(token, { kind: 'failed', reason: e instanceof Error && e.message ? e.message : 'No answer from the trade site' })
+  }
+}
+
+// Signed out of pathofexile.com, the site sends no travel pass on any listing
+// (PoE 1 and PoE 2 alike), so instant buyout rows lost their door without a
+// word. A merchant row from someone else with no pass anywhere in the results
+// means signed out: one pass on any row means signed in, and a row without
+// one is just the site's choice.
+export function travelNeedsSignIn (rows: ReadonlyArray<{ hasFee: boolean, hideoutToken?: string, isMine: boolean }>): boolean {
+  let merchant = false
+  for (const r of rows) {
+    if (!r.hasFee || r.isMine) continue
+    if (r.hideoutToken) return false
+    merchant = true
+  }
+  return merchant
+}
+
+// The sign-in the door opens, shared by every price check window.
+export const travelSignIn = shallowRef<'idle' | 'waiting'>('idle')
+
+// Opens the app's pathofexile.com sign-in window. 'already' when the app was
+// signed in all along (the rows lacked a pass for another reason, or the
+// search ran before signing in elsewhere): no window then.
+export async function signInForTravel (): Promise<'signed-in' | 'already' | 'no'> {
+  if (travelSignIn.value === 'waiting') return 'no'
+  travelSignIn.value = 'waiting'
+  try {
+    const now = await hostRequest('stash-auth-status', { verify: true })
+    if (now.signedIn) return 'already'
+    // Waits until the sign-in window closes.
+    const auth = await hostRequest('stash-sign-in', null, 30 * 60_000)
+    return auth.signedIn ? 'signed-in' : 'no'
+  } catch {
+    return 'no'
+  } finally {
+    travelSignIn.value = 'idle'
   }
 }
 
