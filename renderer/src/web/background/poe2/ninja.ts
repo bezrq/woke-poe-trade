@@ -322,17 +322,25 @@ export function orbsFromRates (kept: Category[], cores: Array<{ exchange: boolea
 // The day-one stand-ins as blocks of their own, priced at poe.ninja's divine
 // when it has one, else at the last league's first days' divine.
 // No line: a stand-in has no week of prices, and an empty one reads as thin.
+// A unique poe.ninja prices on any base gets no stand-in on any base: 1.0
+// moved uniques to new bases and runic copies, and a lookup by name takes the
+// cheapest base, so last league's guess for one base undercut the live price
+// of another (15 Dec: 134 uniques, Alpha's Howl's Armoured Cap beside its
+// Plumed Cap). A unique with only thin rows (under MIN_LISTINGS) keeps its
+// stand-in: in a league's first hours that's most of them.
 function estBlocks (table: Day1Table2, live: Category[]): string[] {
+  const listed = new Set<string>()
   const priced = new Set<string>()
   let divine: number | undefined
   for (const c of live) {
     for (const r of c.rows) {
       priced.add(`${r.name}
 ${r.variant ?? ''}`)
+      if (c.type.startsWith('Unique')) listed.add(r.name)
       if (c.type === 'Currency' && r.name === 'Divine Orb') divine = r.chaos
     }
   }
-  const rows = day1Rows(table, divine ?? table.divineChaos, (name, variant) => priced.has(`${name}
+  const rows = day1Rows(table, divine ?? table.divineChaos, (name, variant) => listed.has(name) || priced.has(`${name}
 ${variant}`))
   return [...rows].map(([type, list]) => denseBlock(type, list, () => [], true))
 }
