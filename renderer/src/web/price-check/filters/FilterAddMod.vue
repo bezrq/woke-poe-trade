@@ -3,9 +3,9 @@
        They sit in the trade site's stat groups (And, Not, If, Count, Weighted sum; pick B
        on the stat groups page). Adding, ticking or typing a number never searches: it waits for Search. -->
   <div ref="root" class="w-add" data-add-mod data-goto-spot="add-mod">
-    <template v-if="mods.length || groups.length > 1">
+    <template v-if="mods.length || groups.length > 1 || firstShown">
       <div class="w-add-sec">Added</div>
-      <div v-for="(g, gi) in groups" :key="g.id" class="w-add-group" :class="`w-add-g-${g.type}`"
+      <div v-for="g in groups" :key="g.id" class="w-add-group" :class="`w-add-g-${g.type}`"
         :data-added-group="g.type" @focusout="onMenuFocusOut($event, g.id)">
         <div class="w-add-ghead">
           <button type="button" class="w-add-type" :title="groupTypeInfo(g.type).title"
@@ -18,7 +18,7 @@
             <input class="w-roll-input w-add-num" type="number" placeholder="max" :aria-label="`${groupTypeInfo(g.type).label} max`"
               data-group-max :value="g.max" @input="setNum(g, 'max', $event)">
           </template>
-          <button v-if="gi > 0" type="button" class="w-add-x" title="Remove this group and its mods" aria-label="Remove group"
+          <button v-if="g.id !== groups[0].id" type="button" class="w-add-x" title="Remove this group and its mods" aria-label="Remove group"
             @click="dropGroup(g.id)">✕</button>
         </div>
         <div v-if="menuFor === g.id" class="w-add-menu" role="listbox">
@@ -52,12 +52,13 @@
         <div v-if="isWeighted(g.type) && signedIn !== true" class="w-add-ghint" data-weight-signin>
           Weighted sums only search while you are signed in to pathofexile.com in Woke (Net worth settings, Stash reader).
         </div>
-        <AddModSearch v-if="gi > 0" :map="map"
+        <AddModSearch v-if="groups.length > 1" :map="map"
           placeholder="Add a mod to this group…" @add="add($event, g)" />
       </div>
     </template>
     <div class="w-add-main">
-      <AddModSearch class="w-add-main-search" :map="map" @add="add($event, groups[0])" />
+      <!-- With several groups each has its own add line (the first too), so this one goes. -->
+      <AddModSearch v-if="groups.length === 1" class="w-add-main-search" :map="map" @add="add($event, groups[0])" />
       <button type="button" class="w-add-newgroup" data-add-group
         title="Another group, like the trade site's: Not, Count, Weighted sum…"
         @click="newGroup">+ group</button>
@@ -82,6 +83,16 @@ const root = shallowRef<HTMLElement>()
 const mods = computed(() => props.filters.addedMods ?? [])
 const groups = computed(() => addedGroupsOf(props.filters))
 const menuFor = ref<number | null>(null)
+// "+ group" with nothing added yet opens the first group's menu instead of
+// adding a second group under an empty And one.
+const firstShown = ref(false)
+// Another item or preset: start closed.
+watch(() => props.filters, () => { firstShown.value = false; menuFor.value = null })
+// The menu closed with the lone first group still an empty And: nothing to show.
+watch(menuFor, (id) => {
+  const first = groups.value[0]
+  if (id == null && groups.value.length === 1 && first.type === 'and' && !inGroup(first).length) firstShown.value = false
+})
 
 function inGroup (g: AddedGroup): AddedMod[] {
   return mods.value.filter(m => groupOfMod(m, groups.value) === g.id)
@@ -124,7 +135,10 @@ function onMenuFocusOut (e: FocusEvent, id: number) {
 }
 
 function newGroup () {
-  const g = addGroup(props.filters)
+  const first = groups.value[0]
+  const g = (groups.value.length === 1 && first.type === 'and' && !inGroup(first).length)
+    ? (firstShown.value = true, ensureGroups(props.filters)[0])
+    : addGroup(props.filters)
   // Its type menu opens at once: a new group is mostly for another type.
   menuFor.value = g.id
   nextTick(() => {
@@ -243,7 +257,7 @@ watch(weightedCount, async (n, was) => {
 .w-add-x { flex: none; color: var(--w-dim); padding: 0 2px; }
 .w-add-x:hover { color: var(--w-fg); }
 .w-add-ghint { padding: 2px 8px 3px; color: var(--w-dim); font-size: max(var(--w-fs-xs), .75em); font-style: italic; }
-.w-add-main { display: flex; align-items: flex-start; gap: 6px; }
+.w-add-main { display: flex; align-items: flex-start; justify-content: flex-end; gap: 6px; }
 .w-add-main-search { flex: 1; min-width: 0; }
 .w-add-newgroup {
   flex: none; margin-top: 4px; padding: 0 8px;
