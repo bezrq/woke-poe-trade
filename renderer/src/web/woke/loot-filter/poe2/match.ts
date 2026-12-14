@@ -4,7 +4,7 @@
 import type { FilterBlock, FilterCondition, FilterDoc } from '../parse'
 import { bool, evalBlockWith, evalCondition, numeric, walkBlocks } from '../match'
 import type { BlockMatch, MatchResult, Tri } from '../match'
-import { itemFacts } from '../item-facts'
+import { itemFacts, waystoneTierOf } from '../item-facts'
 import type { ItemFacts } from '../item-facts'
 import type { ParsedItem } from '@/parser'
 
@@ -22,20 +22,12 @@ function sections (text: string): string[] {
   return text.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
 }
 
-function num (text: string | undefined): number | undefined {
-  if (text == null) return undefined
-  const m = /-?\d[\d,]*/.exec(text)
-  return m ? Number(m[0].replace(/,/g, '')) : undefined
-}
-
 // PoE 1's facts, plus what PoE 2's copy says that PoE 1's doesn't.
 export function itemFacts2 (clipboard: string, parsed: ParsedItem | null): ItemFacts2 {
   const facts: ItemFacts2 = itemFacts(clipboard, parsed)
   const lines = sections(clipboard)
   const line = (prefix: string) => lines.find(l => l.startsWith(prefix))?.slice(prefix.length).trim()
-  // The copy names the tier in its base line, "Waystone (Tier 14)"; some
-  // copies add a "Waystone Tier:" line too.
-  const tier = num(line('Waystone Tier:')) ?? num(/^Waystone \(Tier (\d+)\)$/.exec(lines.find(l => /^Waystone \(Tier \d+\)$/.test(l)) ?? '')?.[1])
+  const tier = waystoneTierOf(lines, facts.itemClass)
   if (tier != null) facts.waystoneTier = tier
   // "Waystone (Tier 15)" is the base NeverSink's lists name, as the game does.
   if (facts.itemClass === 'Waystones' && tier != null) facts.baseType = `Waystone (Tier ${tier})`

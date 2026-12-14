@@ -263,9 +263,14 @@ const cardUniques = ref(false)
 // The card below has the item's Loot row: it says where it lands and why.
 const cardRow = ref(false)
 const lootStep = (r: { type: string | null, tier: string | null }) => r.type === CURRENCY_TYPE && lootPlace.value ? /^s([0-5])$/.exec(r.tier ?? '') : null
+// A normal map's or waystone's tier band rule is its Loot row's: named by
+// the row, as Go to rule opens it ("Loot › Waystones, Waystone (Tier 2)").
+const mapBand = (r: { type: string | null, tier: string | null }) => r.type === OWN_REST_TYPE && /^maps(up)?\d+$/.test(r.tier ?? '') && lootPlace.value
 const placeOf = (r: { type: string | null, tier: string | null }) => {
   const m = lootStep(r)
-  return m ? `Loot › ${lootPlace.value!.catName}, ${CSTEP_NAMES[Number(m[1])]}` : ruleLabel(r.type, r.tier)
+  if (m) return `Loot › ${lootPlace.value!.catName}, ${CSTEP_NAMES[Number(m[1])]}`
+  if (mapBand(r)) return `Loot › ${lootPlace.value!.catName}, ${lootPlace.value!.name}`
+  return ruleLabel(r.type, r.tier)
 }
 
 // When the safety net is what shows the item, the panel still works on the
@@ -642,6 +647,9 @@ function goToRule () {
   if (!b?.type || !b.tier || b.tier.startsWith('#')) { emit('open-editor'); return }
   // A step rule, or a normal map's tier rule, opens the item's own row on the Loot tab.
   if (lootStep(b) || ((plainMap.value || /^map(\d+|floor)$/.test(b.tier ?? '')) && lootPlace.value)) { emit('open-editor', { type: CURRENCY_TYPE, tier: `cat:${lootPlace.value!.cat}:${lootPlace.value!.name}` }); return }
+  // PoE 2's waystones have no Loot rows: any of our own map or waystone
+  // rules opens the Waystones page (Guy 2026-12-15: Go to rule did little).
+  if (b.type === OWN_REST_TYPE && /^maps/.test(b.tier)) { emit('open-editor', { type: CURRENCY_TYPE, tier: 'mapfloor' }); return }
   emit('open-editor', { type: b.type, tier: b.tier })
 }
 
