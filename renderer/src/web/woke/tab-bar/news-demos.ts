@@ -237,6 +237,8 @@ export const NEWS_DEMOS: Record<string, NewsDemo> = {
   // A base with no saved price: its Price check button leads.
   // A rare: the roll strip's Base step prices it as its base.
   'price-check-base-step': { check: { name: 'Twilight Regalia', rarity: 'rare', base: 'Twilight Regalia', text: MOD_TIERS_ITEM }, spot: 'base-preset' },
+  // A rare: the Added line under its mods, with "+ group" for Count, Not, Weighted sum.
+  'price-check-added-groups': { check: { name: 'Twilight Regalia', rarity: 'rare', base: 'Twilight Regalia', text: MOD_TIERS_ITEM }, spot: 'add-mod' },
   // Worth knowing lines (worth-knowing.ts).
   'wk-mod-ctrl-click': { check: { name: 'Twilight Regalia', rarity: 'rare', base: 'Twilight Regalia', text: MOD_TIERS_ITEM }, spot: 'mod-tiers' },
   // PoE 2: tablet and waystone mods for more rarity.
