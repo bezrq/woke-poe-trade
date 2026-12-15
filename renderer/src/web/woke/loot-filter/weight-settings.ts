@@ -3,6 +3,7 @@
 // it in at startup.
 
 import { tuning } from './tuning'
+import { isPoe2Loot } from './loot-game'
 export const WEIGHT_TYPE = 'woke->weights'
 
 export type WeightKey =
@@ -348,12 +349,19 @@ export function normalizeLook (v: unknown): Record<LookChannel, LookKey[]> {
 // +40, +60, +80.
 export const LOUD_DEFAULT: readonly number[] = [16, 64, 256]
 
+// PoE 2's own defaults over the rows' (Guy 2026-12-15): white at -10, and
+// magic's drop tiers the same as rare's. PoE 1 keeps the rows'.
+// Item level 65 to 80 counts 0: PoE 2's early maps drop it (its top is 82).
+const POE2_MULT: Partial<Record<WeightKey, number>> = { wn: 0.5, mt2: 2, mt3: 3, mt4: 6, mt5: 8, i68: 1, i75: 1 }
+
 export function defaultWeights (): WeightSettings {
-  return { on: false, need: GEAR_NEED_DEFAULT, mult: Object.fromEntries(WEIGHT_ROWS.map(r => [r.key, r.dflt])) as Record<WeightKey, number>, always: [], loud: [...GEAR_LOUD_DEFAULT], look: lookDefault(), ranks: {}, bases: {}, off: [], cases: {}, caseOff: [], caseAlways: [], flaskLine: 4, flasks: { flasks: defaultFlaskSet(), tinctures: defaultFlaskSet(), charms: defaultFlaskSet(), lifemana: defaultFlaskSet() }, lineV: 1, v: WEIGHTS_V }
+  const mult = Object.fromEntries(WEIGHT_ROWS.map(r => [r.key, r.dflt])) as Record<WeightKey, number>
+  if (isPoe2Loot()) Object.assign(mult, POE2_MULT)
+  return { on: false, need: GEAR_NEED_DEFAULT, mult, always: [], loud: [...GEAR_LOUD_DEFAULT], look: lookDefault(), ranks: {}, bases: {}, off: [], cases: {}, caseOff: [], caseAlways: [], flaskLine: 4, flasks: { flasks: defaultFlaskSet(), tinctures: defaultFlaskSet(), charms: defaultFlaskSet(), lifemana: defaultFlaskSet() }, lineV: 1, v: WEIGHTS_V }
 }
 
 // Bumped when a saved setting is moved once on load.
-export const WEIGHTS_V = 8
+export const WEIGHTS_V = 9
 
 // The line at each strictness level (Soft to Uber plus) with `need` at its
 // default: NeverSink's stage names, 10 points (×2) a level.
@@ -394,7 +402,16 @@ const fromPts = (p: number) => Math.pow(2, p / 10)
 const pts = (x: number) => 10 * Math.log2(x)
 // The active tuning's ladder (tuning.ts); saved numbers stay relative to
 // GEAR_LADDER's Strict rung (REF), so a switch moves no player's drags.
-const rung = (level: number) => { const l = tuning().gearLadder; return l[Math.max(0, Math.min(l.length - 1, Math.round(level)))] }
+// PoE 2's rares score lower (no links, influence or fracture to add), so its
+// Small, Normal, Big and Beam start lower (Guy 2026-12-15: a rank 3, tier 2
+// rare in early maps should show about Normal at Strict).
+const POE2_LADDER_SHIFT = [-20, -25, -20, -10] as const
+const rung = (level: number): readonly [number | null, number, number, number] => {
+  const l = tuning().gearLadder
+  const r = l[Math.max(0, Math.min(l.length - 1, Math.round(level)))]
+  if (!isPoe2Loot()) return r
+  return [r[0] == null ? null : r[0] + POE2_LADDER_SHIFT[0], r[1] + POE2_LADDER_SHIFT[1], r[2] + POE2_LADDER_SHIFT[2], r[3] + POE2_LADDER_SHIFT[3]]
+}
 // The active tuning's rung at a level (Small null: hidden there).
 export const gearRung = rung
 const REF = GEAR_LADDER[REF_LEVEL] as readonly [number, number, number, number]
@@ -534,7 +551,9 @@ export function normalizeWeights (w: Partial<WeightSettings> | undefined): Weigh
   for (const k of [...MARK_ROWS, ...ID_ROWS]) mult[k] = Math.max(1, mult[k])
   for (const row of ORDERED_ROWS) for (let i = 1; i < row.length; i++) mult[row[i]] = Math.max(mult[row[i]], mult[row[i - 1]])
   return {
-    on: typeof w?.on === 'boolean' ? w.on : false,
+    // v9 (Guy 2026-12-15): Rare weights on for every saved config, once; it
+    // only decides gear of item level 68 and up (65 in PoE 2), past the campaign.
+    on: typeof w?.on === 'boolean' ? w.on || !((w.v ?? 0) >= 9) : false,
     need: ok(w?.need, SAVED_NEED_MIN, SAVED_NEED_MAX) ? w.need : d.need,
     mult,
     loud: Array.isArray(w?.loud) && w.loud.length === 3 && w.loud.every((v, i) => ok(v, NEED_MIN, NEED_MAX * 64) && (i === 0 || v >= w.loud![i - 1])) ? [...w.loud] : [...GEAR_LOUD_DEFAULT],

@@ -6,9 +6,10 @@ import { parseFilter, serializeFilter } from '@/web/woke/loot-filter/parse'
 import { matchItem } from '@/web/woke/loot-filter/match'
 import type { ItemFacts } from '@/web/woke/loot-filter/item-facts'
 import { validateFilter } from '@/web/woke/loot-filter/validate'
-import { WEIGHT_ROWS, WEIGHT_TYPE, MULT_STEPS, applyWeights, baseRanks, defaultWeights, filterBases, normalizeWeights, stepFor, weightOf, countedTerms, weightLook, LOOK_KEYS, RANK_KEYS } from '@/web/woke/loot-filter/weights'
+import { WEIGHT_ROWS, WEIGHT_TYPE, MULT_STEPS, applyWeights, baseRanks, defaultWeights, filterBases, normalizeWeights, stepFor, weightOf, countedTerms, weightLook, weightLabel, gearRung, LOOK_KEYS, RANK_KEYS } from '@/web/woke/loot-filter/weights'
 import type { WeightItem, WeightSettings, BaseRow, LookChannel, LookKey, RankKey } from '@/web/woke/loot-filter/weights'
 import { WEIGHTS_V } from '@/web/woke/loot-filter/weight-settings'
+import { lootGame } from '@/web/woke/loot-filter/loot-game'
 import { BASE_FACTS } from '@/web/woke/loot-filter/base-facts'
 import { neverSink } from '../helpers/neversink'
 import { loadGameData } from '../helpers/game-data'
@@ -346,6 +347,15 @@ describe('rare weights', () => {
     }
   })
 
+  it('v9 (Guy 2026-12-15): a saved config with Rare weights off turns it on once; switched off since, it stays off', () => {
+    const old = { ...defaultWeights(), on: false, v: 8 }
+    const moved = normalizeWeights(old)
+    expect(moved.on).toBe(true)
+    expect(moved.v).toBe(WEIGHTS_V)
+    expect(normalizeWeights({ ...moved, on: false }).on).toBe(false)
+    expect(normalizeWeights({ ...old, on: true }).on).toBe(true)
+  })
+
   it('normalizes saved settings', () => {
     expect(normalizeWeights(undefined)).toEqual(defaultWeights())
     const w = normalizeWeights({ on: true, need: 99999, mult: { r1: -3, t5: 12 } as never })
@@ -396,6 +406,42 @@ describe('rare weights: No rank and Large penalties (Guy, 2026-11-28)', () => {
     expect(weightOf(item('Magic', 5), w.mult) / weightOf(item('Magic', 2), w.mult)).toBeCloseTo(w.mult.mt5 / w.mult.mt2)
     expect(stepFor(item('Magic', 5), w)).toBeGreaterThan(0)
     expect(stepFor(item('Normal', 1), w)).toBe(0)
+  })
+
+  it("PoE 2's defaults (Guy 2026-12-15): white at -10, magic's drop tiers the same as rare's; PoE 1 keeps its own", () => {
+    const rows = filterBases(parseFilter(SEMI))
+    const r1 = rows.find(b => b.rank === 'r1' && b.width * b.height <= 4 && !b.old)!
+    const item = (rarity: 'Rare' | 'Normal' | 'Magic', tier: number): WeightItem => ({ rank: r1.rank, cls: r1.cls, width: r1.width, height: r1.height, old: r1.old, rarity, tier, itemLevel: 84, corruption: 'no', mirrored: false, links: 0, rgb: false, influenced: false, eldritch: false, quality: 0, fractured: false, synthesised: false, fated: false, abyssal: false, strands: 0, enchanted: false, crucible: false } as WeightItem)
+    const tiers = (m: Record<string, number>, p: string) => [1, 2, 3, 4, 5].map(t => m[`${p}${t}`])
+    // PoE 1: unchanged.
+    const one = defaultWeights().mult
+    expect(one.wn).toBe(1)
+    expect(tiers(one, 'mt')).toEqual([1, 1.25, 1.5, 2, 3])
+    expect(weightLabel('i68')).toBe('68 to 74')
+    const ladder1 = [0, 1, 2, 3, 4, 5, 6].map(l => gearRung(l))
+    lootGame.value = 'poe2'
+    try {
+      const w = defaultWeights()
+      expect(w.mult.wn).toBe(0.5)
+      // Item level 65 to 80 counts 0 in PoE 2's early maps.
+      expect([w.mult.i68, w.mult.i75, normalizeWeights(w).mult.i75]).toEqual([1, 1, 1])
+      // Its ladder starts lower at every level: Small -20, Normal -25, Big -20, Beam -10.
+      for (let l = 0; l <= 6; l++) {
+        const [s1, n1, b1, x1] = ladder1[l]
+        expect(gearRung(l)).toEqual([s1 == null ? null : s1 - 20, n1 - 25, b1 - 20, x1 - 10])
+      }
+      expect(tiers(w.mult, 'mt')).toEqual(tiers(w.mult, 't'))
+      // A magic drop scores as a rare of the same tier does.
+      for (const t of [2, 5]) expect(weightOf(item('Magic', t), w.mult)).toBeCloseTo(weightOf(item('Rare', t), w.mult))
+      // A fresh PoE 2 config gets them; a saved one keeps its own numbers.
+      expect(normalizeWeights(undefined).mult.mt3).toBe(3)
+      const saved = normalizeWeights({ ...w, mult: { ...w.mult, wn: 1, mt2: 1.25 } })
+      expect([saved.mult.wn, saved.mult.mt2]).toEqual([1, 1.25])
+      // The Alt+F card names PoE 2's item level bands.
+      expect(['i68', 'i75', 'i83', 'i86'].map(k => weightLabel(k as keyof typeof w.mult))).toEqual(['65 to 74', '75 to 80', '81', '82'])
+    } finally {
+      lootGame.value = 'poe1'
+    }
   })
 
   it('white and magic are worth their base and marks; plain crafting bases take a cut', () => {
