@@ -29,7 +29,7 @@
           @dragover.prevent="dragOver = ch.key" @dragleave="dragOver === ch.key && (dragOver = null)" @drop.prevent="dropLook(ch.key, null)">
           <b :class="$style.lookName">{{ ch.label }}</b>
           <span :class="$style.lookChips">
-            <span v-for="(k, i) in w.look[ch.key]" :key="k" :class="[$style.lookChip, { [$style.lookDead]: deadLook(ch.key, i) }]" draggable="true" :title="lookTitle(ch.key, k, i)"
+            <span v-for="(k, i) in w.look[ch.key]" v-show="lookInGame(k)" :key="k" :class="[$style.lookChip, { [$style.lookDead]: deadLook(ch.key, i) }]" draggable="true" :title="lookTitle(ch.key, k, i)"
               @dragstart="dragKey = k" @dragend="dragKey = null; dragOver = null" @drop.prevent.stop="dropLook(ch.key, i)">
               <span class="w-faint">{{ i + 1 }}</span><span :class="$style.lookSw" :style="{ background: LOOK_SWATCH[k] }" />{{ LOOK_LABEL[k] }}
               <button type="button" :class="$style.chipX" :aria-label="`Stop using ${LOOK_LABEL[k]} for ${ch.label.toLowerCase()}`" @click="unuseLook(k)"><i class="fas fa-xmark" /></button>
@@ -105,7 +105,7 @@
         <div :class="$style.marks" data-gear-marks>
           <div :class="$style.marksHead" title="A drop with several of these scores only its biggest. None count on corrupted or mirrored gear."><i class="fas fa-star" /> Best one counts</div>
           <div :class="$style.col">
-            <div v-if="SPECIAL_ROWS.length" :class="$style.card">
+            <div v-if="SPECIAL_ROWS.length" :class="$style.card" data-goto-spot="gear-special">
               <h4 :class="$style.head"><WIcon item="Fracturing Orb" size="sm" /> Special</h4>
               <ScoreRow v-for="r in SPECIAL_ROWS" :key="r.key" v-bind="rowProps(r)" @set="p => setPts(r.key, p)" @pin="togglePin(r.key)" @toggle="toggleOff(r.key)" @clear="clearPts(r.key)" />
             </div>
@@ -229,7 +229,7 @@ import type { LootFilterWidget } from './widget'
 import { matchItem, settleDoc } from './match'
 import { ruleLabel } from './parse'
 import type { Colour } from './edits'
-import { LOOK_CHANNELS, LOOK_DEFAULT, LOOK_KEYS, LOOK_LABEL, MARK_KEYS, liveMult, NEED_MAX, multRange, NEED_MIN, ORDERED_ROWS, gearRung, GEAR_NEED_DEFAULT, STEP_NAMES, WEIGHT_GROUPS, WEIGHT_LABEL, WEIGHT_TYPE, countedTerms, defaultWeights, filterBases, rowInGame, loudAt, setLoud, setLine, withLine, weightLook, stepFor, stepOf, PIN_ROWS, termsOf, weightOf, pinnedKeys, weightLabel } from './weights'
+import { LOOK_CHANNELS, LOOK_DEFAULT, LOOK_KEYS, LOOK_LABEL, MARK_KEYS, liveMult, NEED_MAX, multRange, NEED_MIN, ORDERED_ROWS, gearRung, GEAR_NEED_DEFAULT, STEP_NAMES, WEIGHT_GROUPS, WEIGHT_LABEL, WEIGHT_TYPE, countedTerms, defaultWeights, filterBases, rowInGame, lookInGame, loudAt, setLoud, setLine, withLine, weightLook, stepFor, stepOf, PIN_ROWS, termsOf, weightOf, pinnedKeys, weightLabel } from './weights'
 import type { BaseRow, LookChannel, LookKey, RankKey, WeightItem, WeightKey } from './weights'
 import { itemFacts } from './item-facts'
 import type { ItemFacts } from './item-facts'
@@ -547,6 +547,7 @@ const KEY_ICON: Partial<Record<WeightKey, [string, string]>> = {
   abyss: ['fas fa-circle-dot', '#6a9a5a'],
   strand: ['fas fa-wave-square', '#b0d0ff'],
   ench: ['fas fa-scroll', '#b8b8ff'],
+  xsock: ['fas fa-circle-plus', '#f04040'],
   cruc: ['fas fa-sitemap', '#e07040'],
   l4: ['fas fa-link', '#9a8f80'],
   l5: ['fas fa-link', '#d8cfc2'],
@@ -568,7 +569,7 @@ const rowsOf = (group: string) => (GROUP_BY_KEY.get(group)?.rows ?? []).flatMap(
 const pick = (keys: WeightKey[]) => keys.flatMap(k => ROW_BY_KEY.get(k) ?? []).flatMap(inGame)
 // The marks that compete (weights.ts MARKS), as Special and Sockets; past
 // leagues' marks fold under Legacy. Mirrored always counts: with Corruption.
-const SPECIAL_ROWS = pick(['fract', 'abyss', 'strand', 'ench', 'infl', 'eld'])
+const SPECIAL_ROWS = pick(['xsock', 'fract', 'abyss', 'strand', 'ench', 'infl', 'eld'])
 // Special gear's rows as special cases (Guy's S5), by card. Names stay the
 // rows' own (your edits are kept by name); a subhead shortens them.
 const CASE_ICON: Record<string, [string, string]> = { sgveil: ['fas fa-wand-sparkles', '#00f0be'], sgmods: ['fas fa-crown', '#82e696'], sgvar: ['fas fa-bolt', '#96beff'], sginfl: ['fas fa-crown', '#c8a0ff'], sgclass: ['fas fa-star', '#ffaa5a'], sgshroud: ['fas fa-circle-dot', '#e6b478'], sgidol: ['fas fa-circle-dot', '#e6b478'] }
@@ -665,7 +666,7 @@ const dragOver = ref<LookCol | null>(null)
 function lookList (ch: LookCol): LookKey[] {
   if (ch !== 'unused') return w.value.look[ch]
   const used = new Set(LOOK_CHANNELS.flatMap(c => w.value.look[c.key]))
-  return LOOK_KEYS.filter(k => !used.has(k))
+  return LOOK_KEYS.filter(k => !used.has(k) && lookInGame(k))
 }
 // Rows under the score step in a channel it always paints never show.
 function deadLook (ch: LookCol, i: number): boolean {
