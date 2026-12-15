@@ -465,7 +465,7 @@ export function useLootFilter (cfg: () => LootFilterWidget) {
       gameNames: gameNames.value,
       // Another level to compare with: as it is, without league start's cap.
       startCap: opts.noStart ? null : startCap.value,
-      stepHold: holdOn ? { hold: stepHold.value, league: league!, now: Date.now(), review: cfg().presets.currency.review ?? false } : null,
+      stepHold: holdOn ? { hold: stepHold.value, league: league!, now: Date.now(), review: cfg().presets.currency.review ?? false, doubt: prices.doubt } : null,
       lootSig: opts.save === true
     })
     if (opts.save) {
