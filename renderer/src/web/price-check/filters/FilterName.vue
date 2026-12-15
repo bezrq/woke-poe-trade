@@ -402,7 +402,7 @@ export default defineComponent({
   position: absolute;
   bottom: calc(100% + 2px);
   left: 1px;
-  font-size: calc(9px * var(--w-text-scale, 1));
+  font-size: calc(11px * var(--w-text-scale, 1));
   line-height: 1;
   letter-spacing: 0.08em;
   text-transform: uppercase;
