@@ -29,6 +29,20 @@ Item Level: 84
 +47(46-48)% to Fire Resistance`
 
 // A clean 20/20 Cyclone as the game copies it: the Soul Core chip.
+// PoE 2: a unique whose Eternal Screams is at its cap, so its Grants skill section opens ticked.
+const SCREAMCATCHER = `Item Class: Staves
+Rarity: Unique
+Screamcatcher
+Roaring Staff
+--------
+Item Level: 82
+--------
+Grants Skill: Level 18 Unleash
+Grants Skill: Level 18 Eternal Screams (Max Level 18)
+--------
+88(83-97)% more Spell Damage
+`
+
 const CYCLONE_GEM = `Item Class: Skill Gems
 Rarity: Gem
 Cyclone
@@ -211,6 +225,8 @@ export const NEWS_DEMOS: Record<string, NewsDemo> = {
   'price-check-gem-targets': { check: { name: 'Enlighten Support', text: ENLIGHTEN_GEM }, spot: 'gem-targets' },
   // A clean skill gem: which Soul Core pays on it, on the quick price card.
   'price-check-imbue': { check: { name: 'Cyclone', text: CYCLONE_GEM }, spot: 'imbue' },
+  // A PoE 2 unique's granted skills, by level, in their own section.
+  'price-check-skill-level-poe2': { check: { name: 'Screamcatcher', text: SCREAMCATCHER }, spot: 'skill-fold' },
   // A corpse: the quick price card (the window when poe.ninja has no row).
   'price-check-corpse-card': { check: { name: 'Perfect Hydra', text: CORPSE_ITEM }, spot: 'ninja-card' },
   // A beast with the keep mod: its chance on the Blood Altar panel.
