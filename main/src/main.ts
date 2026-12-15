@@ -47,6 +47,13 @@ if (process.platform !== 'darwin' && !appPrefs().gpuDrawing) {
 }
 app.enableSandbox()
 
+// woke: run under the id the installer stamps on the Start menu shortcut
+// (electron-builder.yml appId). Without it Windows groups the window under
+// Electron's default id, and a Start pin loses track of the app on updates.
+if (process.platform === 'win32') {
+  app.setAppUserModelId('io.github.guybnd.woke-poe-trade')
+}
+
 // woke: documents written on the way out (the loot filter's history) too.
 saveBeforeQuit(eventPipe, async () => { await Promise.all([configFlushed(), docWritesDone(), deathWritesDone()]) })
 

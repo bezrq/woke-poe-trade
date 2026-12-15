@@ -1,0 +1,1 @@
+- Install: a Start menu pin stays after updates, and a missing Start menu shortcut is put back by the next update.
