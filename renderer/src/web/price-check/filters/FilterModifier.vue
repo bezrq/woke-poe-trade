@@ -114,6 +114,7 @@
           <filter-modifier-options v-if="rollOptions"
             show-checked="always"
             :options="rollOptions"
+            :poe="poe"
             :filter="filter" />
         </div>
         <stat-roll-slider v-if="roll && roll.bounds && showSlider"
@@ -497,7 +498,7 @@ export default defineComponent({
         } else {
           // woke: PoE 2's own rows (Spirit, Augmentable Sockets, Gem Sockets) have no app
           // string: their own text, never the raw key (ITEM.RUNE_SOCKETS).
-          return rowLabel({ t, te }, props.filter.tradeId[0], props.filter.text)
+          return rowLabel({ t, te }, props.filter.tradeId[0], props.filter.text, props.filter.roll)
         }
       }),
       roll: computed(() => props.filter.roll),
