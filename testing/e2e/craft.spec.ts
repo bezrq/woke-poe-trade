@@ -268,3 +268,37 @@ test('Craft, PoE 1: a rare map has no mod list, and says so', async ({ overlay }
   await expect(win).toContainText('No mod list for Maps yet.', SLOW)
   await expect(win.locator('[data-craft-card]')).toHaveCount(0)
 })
+
+test('Craft, PoE 2: a Forgemark on a clicked mod, and the Reforging Bench fractures what it becomes', async ({ overlay }) => {
+  const win = await open(overlay, 'poe2/RareRingResLife.txt', 'poe2')
+  const card = win.locator('[data-craft-card]')
+  // A ring: the golds and the jewellery Bloodvials; no iron or hide.
+  await expect(win.locator('[data-craft-action="forge-iron"]')).toHaveCount(0)
+  await expect(win.locator('[data-craft-action="blood-rithva"]')).toHaveCount(1)
+  await win.locator('[data-craft-action="forge-gold"]').click()
+  await expect(win.locator('[data-craft-use-hint]')).toHaveText('Click a modifier on the item')
+  await card.locator('[data-craft-mod="prefix"]').first().click()
+  await expect(card.locator('[data-craft-marked="forge"]')).toHaveText(/Forgemark/)
+  await expect(win.locator('[data-craft-bench]')).toContainText('1 mark')
+  await win.locator('[data-craft-reforge]').click()
+  await expect(card.locator('[data-craft-marked]')).toHaveCount(0)
+  await expect(card.locator('[data-craft-fractured]')).toHaveCount(1)
+  await expect(card).toContainText('Fractured Item')
+  // A fractured item takes no more marks.
+  await expect(win.locator('[data-craft-why]')).toContainText('fractured')
+})
+
+test('Craft, PoE 1: no Forgemarks', async ({ overlay }) => {
+  const win = await open(overlay, 'items/rare-body-armour-tiers.txt')
+  await expect(win.locator('[data-craft-card]')).toContainText('Doom Shell')
+  await expect(win.locator('[data-craft-action^="forge-"], [data-craft-action^="blood-"]')).toHaveCount(0)
+})
+
+test('Craft, PoE 2: clicking an essence-only mod on a rare picks the essence that adds it', async ({ overlay }) => {
+  const win = await open(overlay, 'poe2/RareRingResLife.txt', 'poe2')
+  const row = win.locator('[data-craft-group="special"] [data-craft-row="special"]').first()
+  await expect(row).toBeVisible(SLOW)
+  await row.click()
+  await expect(win.locator('[data-craft-essence-list]')).toBeVisible()
+  await expect(win.locator('[data-craft-picked]')).toContainText(/Perfect Essence|Essence of the Abyss|Essence of (Delirium|Horror|Hysteria|Insanity)/)
+})
