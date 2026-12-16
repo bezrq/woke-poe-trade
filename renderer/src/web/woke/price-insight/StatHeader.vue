@@ -1,20 +1,26 @@
 <template>
   <!-- woke: Guy's pick F1. The weapon's or armour's numbers at the top of PoE mode's well.
-       Clicking a number picks its filter (gold outline, its row opens under the header);
-       clicking it again unpicks it. Never searches: Search stays manual.
-       One click listener for the whole header. -->
-  <div :class="$style.head" data-stat-header @click="onClick">
-    <div :class="$style.top">
-      <component :is="c.filter ? 'button' : 'span'" v-for="c of model.bigs" :key="c.key"
-        :type="c.filter ? 'button' : undefined" :data-cell="c.key"
+       Clicking a number picks its filter (gold outline); clicking it again
+       unpicks it. A picked number is a one-line row at the top of the list (FiltersBlock).
+       Never searches: Search stays manual. One click listener for the whole header. -->
+  <div :class="$style.head" data-stat-header @click="onClick" @keydown.enter.space="onKey">
+    <div :class="$style.top" data-layout-ok="a narrow window puts the chips, or a second number, on a line under the first by design; never squeezed">
+      <component :is="c.filter ? 'div' : 'span'" v-for="c of model.bigs" :key="c.key"
+        :role="c.filter ? 'button' : undefined" :tabindex="c.filter ? 0 : undefined" :data-cell="c.key"
         :class="[$style.big, cellClass(c)]" :title="cellTitle(c)">
         <span><span :class="$style.v">{{ c.text }}</span> <span :class="$style.k">{{ c.label }}</span></span>
-        <span data-track :class="[$style.track, { [$style.off]: c.fill == null }]"><b :style="barStyle(c)" /></span>
-        <span v-if="c.max" :class="$style.ends" data-range><span>{{ c.min }}</span><span :class="[$style.hi, { [$style.atmax]: c.atMax }]">{{ c.max }}</span></span>
+        <!-- One line (Guy, 2026-12-17): low, the bar with its mark, high, beside the number. -->
+        <span :class="$style.rng">
+          <span v-if="c.max" :class="$style.lo" data-range>{{ c.min }}</span>
+          <span data-track :class="[$style.track, { [$style.off]: c.fill == null }]"><b :style="barStyle(c)" /></span>
+          <span v-if="c.max" :class="[$style.hi, { [$style.atmax]: c.atMax }]">{{ c.max }}</span>
+        </span>
       </component>
-      <span v-if="model.chips.length" :class="$style.chips">
-        <component :is="c.filter ? 'button' : 'span'" v-for="c of model.chips" :key="c.key"
-          :type="c.filter ? 'button' : undefined" :data-cell="c.key"
+      <span v-if="model.chips.length || $slots.default" :class="$style.chips">
+        <!-- Sockets, runes, a granted skill (FiltersBlock, item-chips.ts). -->
+        <slot />
+        <component :is="c.filter ? 'div' : 'span'" v-for="c of model.chips" :key="c.key"
+          :role="c.filter ? 'button' : undefined" :tabindex="c.filter ? 0 : undefined" :data-cell="c.key"
           :data-goto-spot="c.key === 'base' ? 'base-percentile' : undefined"
           :class="[$style.chip, cellClass(c)]" :title="cellTitle(c)">
           <span>{{ c.text }} <span :class="$style.ck">{{ c.label }}</span></span>
@@ -28,8 +34,8 @@
       <span v-for="s of model.split" :key="s.key" :style="{ flexGrow: s.share, background: s.color }" />
     </div>
     <div v-if="model.legend?.length" :class="$style.legend">
-      <component :is="c.filter ? 'button' : 'span'" v-for="c of model.legend" :key="c.key"
-        :type="c.filter ? 'button' : undefined" :data-cell="c.key"
+      <component :is="c.filter ? 'div' : 'span'" v-for="c of model.legend" :key="c.key"
+        :role="c.filter ? 'button' : undefined" :tabindex="c.filter ? 0 : undefined" :data-cell="c.key"
         :class="[$style.mini, cellClass(c)]" :title="cellTitle(c)">
         <span><i :class="$style.sw" :style="{ background: c.color }" /><span :class="$style.n">{{ c.text }}</span> {{ c.label }}</span>
         <span :class="[$style.track, { [$style.off]: c.fill == null }]"><b :style="barStyle(c)" /></span>
@@ -75,7 +81,16 @@ function barStyle (c: HeaderCell) {
   return { width: `${Math.round(c.fill * 100)}%`, ...(c.color ? { background: c.color } : {}) }
 }
 
-function onClick (e: MouseEvent) {
+function onKey (e: KeyboardEvent) {
+  const t = e.target as HTMLElement
+  if (t.closest('input') || !t.closest('[data-cell]')) return
+  e.preventDefault()
+  onClick(e)
+}
+
+function onClick (e: MouseEvent | KeyboardEvent) {
+  // Typing in a min box isn't a click on the number.
+  if ((e.target as HTMLElement).closest('input')) return
   const el = (e.target as HTMLElement).closest<HTMLElement>('[data-cell]')
   const c = el && cells.value.get(el.dataset.cell!)
   if (!c?.filter) return
@@ -91,14 +106,16 @@ function onClick (e: MouseEvent) {
 <style module>
 .head {
   user-select: none;
-  margin: 0 6px 4px;
-  padding: 2px 6px 8px;
+  margin: 0 6px 2px;
+  padding: 2px 6px 5px;
   border-bottom: 1px solid var(--w-gold-fade, var(--w-line));
   color: var(--w-fg);
 }
 .top {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
+  /* One line when the chips fit in full; in a narrow window they move under the numbers
+     whole rather than squeezed (Guy, 2026-12-17). */
   flex-wrap: wrap;
   gap: 6px 10px;
 }
@@ -107,14 +124,27 @@ function onClick (e: MouseEvent) {
 .sel, .sel:hover { box-shadow: inset 0 0 0 1px var(--w-gold-hi); background: var(--w-accent-soft); }
 .big {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 110px;
-  padding: 2px 4px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 6px;
   text-align: left;
+  white-space: nowrap;
 }
+/* The roll range on the number's line: 940 ━━━|━━ 993. */
+.rng {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font: 500 var(--w-fs-xs) var(--w-num);
+  font-variant-numeric: tabular-nums;
+  color: var(--w-faint);
+}
+.rng .track { width: 64px; }
+.rng .hi { color: var(--w-dim); }
+.rng .atmax { color: var(--w-gold-hi); }
 .v {
-  font: 500 calc(22px * var(--w-text-scale, 1)) var(--w-num);
+  font: 500 calc(20px * var(--w-text-scale, 1)) var(--w-num);
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
   color: var(--w-gold-hi);
@@ -138,7 +168,8 @@ function onClick (e: MouseEvent) {
 }
 .ends .hi { color: var(--w-dim); }
 .ends .atmax { color: var(--w-gold-hi); }
-.chips { margin-left: auto; display: flex; gap: 6px; }
+.chips { margin-left: auto; min-width: 0; max-width: 100%; display: flex; flex-wrap: nowrap; justify-content: flex-end; align-items: center; gap: 6px; }
+.chips > .chip { flex-shrink: 0; }
 .chip {
   display: flex;
   flex-direction: column;

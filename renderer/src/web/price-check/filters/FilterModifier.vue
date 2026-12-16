@@ -16,13 +16,13 @@
           <!-- woke: a tiered mod's ladder on hover (tooltip audit G5/I1, price-insight/mod-tip.ts). -->
           <!-- A PoE 2 granted skill's row shows its gem (filters/poe2/rows.ts). -->
           <button v-item-tip="filter.mercenary?.icon ? { name: filter.text } : filter.itemTip ? { name: filter.itemTip } : null" :class="$style.labelBtn" @click="smartToggle" type="submit"
-            @mouseenter="modTipEnter" @mouseleave="modTipLeave" :data-goto-spot="tierSpot">
+            @mouseenter="e => { if (!poe) modTipEnter(e) }" @mouseleave="modTipLeave" :data-goto-spot="tierSpot">
             <img v-if="filter.mercenary?.icon"
               :src="filter.mercenary.icon">
             <span v-if="filter.not && miniFilter"
               :class="[$style.tag, $style['tag-not']]">{{ t('filters.tag_not') }}</span>
             <!-- woke: PoE mode wraps long mods in the game's colours, never cut short. -->
-            <span v-if="poeKind" class="w-poe-row-text" :class="`w-poe-k-${poeKind.kind}`" :title="filter.itemTip ? undefined : poeKind.label">
+            <span v-if="poeKind" class="w-poe-row-text" :class="`w-poe-k-${poeKind.kind}`">
               <img v-if="poeKind.icon" class="w-poe-icon" :src="poeKind.icon" alt="">
               <span v-else-if="poeKind.corrupted" class="w-poe-corrupt" />
               <component :is="poeModText" class="w-pc-modtext" :text="text" :roll="roll?.value" :rolls="poePair" :ranges="poeRanges?.ranges" :top="poeRanges?.top" />
@@ -77,7 +77,10 @@
             :filter="filter" />
         </slot>
       </div>
-      <div class="flex pt-px" v-if="!miniFilter">
+      <!-- woke: Tooltip lines keeps a picked row to one line; its slider and Any / Near / Top
+           open over the list on hover or a click into it (Guy's pick 2026-12-16). A fractured
+           chip, options or a hidden-filter eye keep the line on show. -->
+      <div class="flex pt-px" :class="poe && !fracIds && !rollOptions && !filter.not && !isHidden ? ((roll?.bounds && showSlider) || showRollPick ? 'w-poe-more' : 'hidden') : ''" v-if="!miniFilter">
         <div class="w-5 flex flex-shrink-0 items-start">
           <ui-popover v-if="isHidden" tag-name="div" class="flex" placement="right-start" boundary="#price-window" append-to="#price-window">
             <template #target>

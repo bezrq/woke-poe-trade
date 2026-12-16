@@ -55,8 +55,8 @@ test('PoE mode: unpicked mods are tooltip lines, clicking one picks it', async (
   await expect(lines.first()).toBeVisible()
   const count = await lines.count()
   expect(count).toBeGreaterThan(0)
-  // Separators between sections, in the filter well.
-  await expect(win.locator('.w-poe-well .w-poe-sep').first()).toBeAttached()
+  // The header's gold line or separators between sections, in the filter well.
+  await expect(win.locator('.w-poe-well :is(.w-poe-sep, [data-stat-header])').first()).toBeAttached()
   // Lines say what kind of mod they are on hover.
   const first = lines.first()
   expect(await first.getAttribute('title')).toBeTruthy()
@@ -328,7 +328,8 @@ test('a foulborn mod shows in its own colour among the explicit mods', async ({ 
   const foul = win.locator('.w-poe-k-foulborn', { hasText: 'Corrupted Item' })
   await expect(foul).toBeVisible()
   await expect(foul).toHaveCSS('color', 'rgb(232, 136, 156)')
-  await expect(foul).toHaveAttribute('title', 'Foulborn modifier')
+  // Its colour says it; no hover card naming the kind (Guy, 2026-12-17).
+  await expect(foul).not.toHaveAttribute('title')
   await overlay.snap('foulborn mod in poe mode')
 })
 
