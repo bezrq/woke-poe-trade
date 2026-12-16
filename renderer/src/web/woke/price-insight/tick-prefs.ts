@@ -17,6 +17,10 @@ function widget (): PriceCheckWidget | undefined {
   return AppConfig<PriceCheckWidget>('price-check')
 }
 
+// woke: the wanted mods list (filters/wanted-mods.ts), loaded now so the
+// first price check has it; kept out of startup JS.
+import('@/web/price-check/filters/wanted-mods').then(m => m.loadWantedMods()).catch(() => {})
+
 export function tickPref (f: StatFilter): TickPref | undefined {
   return widget()?.wokeTickPrefs?.[tickKey(f)]
 }
