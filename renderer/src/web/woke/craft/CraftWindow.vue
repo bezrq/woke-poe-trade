@@ -82,7 +82,7 @@
               :previews="previews" :preview-dps="previewDps"
               :free="free" :burst="burst"
               :defence="defence" :prev-defence="prevDefence"
-              @pick="m => !held && focusMod(m)"
+              @pick="m => held ? slam() : m && focusMod(m)"
               @menu="openMenu" />
           </div>
           <!-- The Well of Souls: an unrevealed desecrated mod on the item -->
@@ -275,11 +275,11 @@
 
           <!-- Vaal Orb -->
           <template v-else-if="tab === 'corrupt'">
-            <div class="w-dim" :class="$style.small">Equal odds <i :class="$style.help" title="Vaal outcome odds aren't published: each counts as equally likely.">?</i></div>
+            <div class="w-dim" :class="$style.small">{{ architectNow ? 'Half and half' : 'Equal odds' }} <i :class="$style.help" :title="architectNow ? 'GGG publishes no odds: guides give half and half.' : 'Vaal outcome odds aren\'t published: each counts as equally likely.'">?</i></div>
             <div v-for="o in corruptList" :key="o.id" :class="$style.rowWrap" data-craft-corrupt>
               <div :class="$style.row" @click="o.list && toggle(`vaal|${o.id}`)">
                 <span><WFoldCaret v-if="o.list" :open="!!open[`vaal|${o.id}`]" /></span>
-                <span :class="[$style.badge, $style.chip]" style="--tone: var(--w-mod-corrupted)">Vaal</span>
+                <span :class="[$style.badge, $style.chip]" style="--tone: var(--w-mod-corrupted)">{{ corruptBadge }}</span>
                 <span :class="$style.rowText">{{ o.label }}<span v-if="o.list" class="w-dim"> ({{ o.list.length }})</span></span>
                 <span />
               </div>
@@ -337,7 +337,7 @@ import { ModPool, loadCraftModFile, template, type CraftGame, type CraftMod, typ
 import { matchMods, poe1KindOf, readCraftItem, gameClassOf, type KindOf } from './item'
 import { essenceOutcome, outcomeOf, slotsOf, type Outcome } from './engine'
 import { actionsFor, omensFor, omensOf, actionFamily, type CraftAction } from './actions'
-import { press as pressOrb, rerolled, rolledMod, pressEssence, freeOf, revealPool, drawReveal, reveal, socket, freeSockets, simItemOf, lordOf, corruptOutcomes, transformLine, type SimItem, type Step } from './sim'
+import { press as pressOrb, rerolled, rolledMod, pressEssence, freeOf, revealPool, drawReveal, reveal, socket, freeSockets, simItemOf, lordOf, corruptOutcomes, corruptShape, transformLine, type SimItem, type Step } from './sim'
 import { modRows, boneRows, type ModRow, type RowState, hasChances } from './rows'
 import { weaponBaseOf, weaponWith, implicitLines, cleanLine, type WeaponBase } from './weapon'
 import { defenceBaseOf, defenceWith, type DefenceBase } from './defence'
@@ -412,12 +412,13 @@ async function read (p: CraftPress) {
     return
   }
   const raw = readCraftItem(game, p.clipboard, parsed, file.value, kindOf)
-  if (!raw.kind) {
+  // A unique has no mod list (its mods are its own): Divine, Vaal and the like still work.
+  if (!raw.kind && raw.rarity !== 'unique') {
     steps.value = []
     notCraftable.value = `No mod list for ${raw.itemClass || 'that item'} yet.`
     return
   }
-  const pl = new ModPool(game, raw.kind, file.value)
+  const pl = new ModPool(game, raw.kind ?? '', file.value)
   pool.value = pl
   copy.value = p.clipboard
   const start = simItemOf(matchMods(raw, pl), game === 'poe2' ? parsed.runeSockets ?? 0 : 0, parsed.runeMods ?? [])
@@ -429,7 +430,8 @@ async function read (p: CraftPress) {
   essence.value = null
   well.value = null
   open.value = {}
-  tab.value = 'mods'
+  // A unique has no mod list: it opens on its rolls.
+  tab.value = start.rarity === 'unique' ? 'rolls' : 'mods'
   held.value = false
   menu.value = null
   runes.value = []
@@ -494,6 +496,8 @@ const railActions = computed(() => {
   return ACTIONS.filter(a => {
     // The bone that fits: Gnawed up to item level 64, Preserved above.
     if (a.op === 'desecrate') return a.name.startsWith(i.itemLevel <= 64 ? 'Gnawed' : 'Preserved') && !!a.classes?.test(i.itemClass) && a.takes.includes(i.rarity)
+    // Architect's Orb: only once the item is corrupted.
+    if (a.op === 'architect') return i.corrupted
     return !a.id.includes(':') && a.takes.includes(i.rarity)
   })
 })
@@ -528,7 +532,7 @@ function pick (id: string) {
   props.config.action = id
   // Each currency opens what it does: the Vaal Orb its outcomes (unfolded), the
   // Divine Orb the rolls, a bone the desecrated pool; the rest the mod lists.
-  if (a?.op === 'corrupt') {
+  if (a?.op === 'corrupt' || a?.op === 'architect') {
     tab.value = 'corrupt'
     const next = { ...open.value }
     for (const o of corruptList.value) if (o.list) next[`vaal|${o.id}`] = true
@@ -662,7 +666,7 @@ const outcome = computed<Outcome | null>(() => {
   if (essence.value) return essenceOutcome(i, p, essence.value, a, activeOmens.value)
   return outcomeOf(i, p, a, activeOmens.value)
 })
-const canUse = computed(() => !!outcome.value?.ok && !item.value?.corrupted)
+const canUse = computed(() => !!outcome.value?.ok && !item.value?.destroyed && (!item.value?.corrupted || action.value?.op === 'architect'))
 
 // A Greater or Perfect orb on a low item: how much is left for it to roll.
 const addsOf = (o: Outcome) => [...o.adds.prefix, ...o.adds.suffix].filter(l => l.tiers.some(t => t.chance))
@@ -698,7 +702,7 @@ function use () {
   if (!i || !p || !a) return
   const r = essence.value
     ? pressEssence(i, p, essence.value, a, activeOmens.value, Math.random)
-    : pressOrb(i, p, a, activeOmens.value, Math.random, { game, corruptions: enchants.value, socketable: runes.value.length > 0 })
+    : pressOrb(i, p, a, activeOmens.value, Math.random, { game, corruptions: enchants.value, shape: shape.value })
   if (!r) return
   push({ item: r.item, label: shortName(a), note: r.note, odds: r.odds, used: a.name })
 }
@@ -767,25 +771,27 @@ function runeNote (r: Rune) {
 }
 
 // The weapon block
+// The base with the item's quality now (a Vaal Orb can raise it).
+const withQ = <B extends { quality: number }>(b: B, i: SimItem): B => i.quality && i.quality !== b.quality ? { ...b, quality: i.quality } : b
 const statLines = (i: SimItem, t = transform.value, extraRunes: string[] = []) => [
   ...modLines(i).map(l => transformLine(l, t)),
   ...i.runeLines,
   ...i.runes.flatMap(runeText),
   ...extraRunes
 ]
-const stats = computed(() => item.value && weaponBase.value ? weaponWith(weaponBase.value, statLines(item.value)) : null)
-const prevStats = computed(() => prevItem.value && weaponBase.value ? weaponWith(weaponBase.value, statLines(prevItem.value)) : null)
-const defence = computed(() => item.value && defenceBase.value ? defenceWith(defenceBase.value, statLines(item.value)) : null)
-const prevDefence = computed(() => prevItem.value && defenceBase.value ? defenceWith(defenceBase.value, statLines(prevItem.value)) : null)
+const stats = computed(() => item.value && weaponBase.value ? weaponWith(withQ(weaponBase.value, item.value), statLines(item.value)) : null)
+const prevStats = computed(() => prevItem.value && weaponBase.value ? weaponWith(withQ(weaponBase.value, prevItem.value), statLines(prevItem.value)) : null)
+const defence = computed(() => item.value && defenceBase.value ? defenceWith(withQ(defenceBase.value, item.value), statLines(item.value)) : null)
+const prevDefence = computed(() => prevItem.value && defenceBase.value ? defenceWith(withQ(defenceBase.value, prevItem.value), statLines(prevItem.value)) : null)
 
 // The Divine view
 const rolls = computed(() => item.value ? rollRows(item.value) : [])
 function totalsOf (i: SimItem) {
   const lines = statLines(i)
   const out: Array<{ key: string, label: string, value: number }> = []
-  const w = weaponBase.value ? weaponWith(weaponBase.value, lines) : null
+  const w = weaponBase.value ? weaponWith(withQ(weaponBase.value, i), lines) : null
   if (w) out.push({ key: 'pdps', label: 'Physical DPS', value: w.pdps }, { key: 'edps', label: 'Elemental DPS', value: w.edps + w.cdps }, { key: 'dps', label: 'Total DPS', value: w.dps })
-  const d = defenceBase.value ? defenceWith(defenceBase.value, lines) : null
+  const d = defenceBase.value ? defenceWith(withQ(defenceBase.value, i), lines) : null
   if (d) for (const k of defenceBase.value!.has) out.push({ key: k, label: { ar: 'Armour', ev: 'Evasion', es: 'Energy Shield' }[k], value: d[k] })
   return [...out.filter(x => x.value), ...lineTotals(lines)]
 }
@@ -819,7 +825,7 @@ const previewDps = computed(() => {
   const i = item.value
   if (!r || !i || !weaponBase.value) return null
   const t = r.effect.transform ? { ...transform.value, ...r.effect.transform } : transform.value
-  return weaponWith(weaponBase.value, statLines(i, t, r.lines))?.dps ?? null
+  return weaponWith(withQ(weaponBase.value, i), statLines(i, t, r.lines))?.dps ?? null
 })
 
 const free = computed(() => item.value ? freeOf(item.value) : { prefix: 0, suffix: 0 })
@@ -886,14 +892,24 @@ const bones = computed(() => ({
   prefix: tab.value === 'bones' && item.value && pool.value ? boneRows(item.value, pool.value, 'prefix') : [],
   suffix: tab.value === 'bones' && item.value && pool.value ? boneRows(item.value, pool.value, 'suffix') : []
 }))
-const corruptList = computed(() => corruptOutcomes(game, enchants.value, runes.value.length > 0).filter(o => o.id !== 'enchant' || o.list?.length))
+// What a Vaal Orb can do to this item: socket, quality, or a unique's values.
+const shape = computed(() => corruptShape(item.value?.itemClass ?? '', item.value?.rarity ?? 'rare', runes.value.length > 0))
+// The Corruption tab: the Vaal Orb's outcomes, or once corrupted the Architect's Orb's.
+const architectNow = computed(() => action.value?.op === 'architect' || (!!item.value?.corrupted && game === 'poe2'))
+const corruptList = computed<Array<{ id: string, label: string, list?: string[] }>>(() => architectNow.value
+  ? [
+      { id: 'arch-enchant', label: 'Gains a second corruption enchantment', list: enchants.value.filter(e => e !== item.value?.enchant) },
+      { id: 'arch-destroy', label: 'The item is destroyed' }
+    ].filter(o => o.id !== 'arch-enchant' || o.list?.length)
+  : corruptOutcomes(game, enchants.value, shape.value).filter(o => o.id !== 'enchant' || o.list?.length))
+const corruptBadge = computed(() => architectNow.value ? 'Architect' : 'Vaal')
 
 const tabs = computed(() => {
   const i = item.value
   const p = pool.value
-  const out: Array<{ value: Tab, label: string, count?: number }> = [
-    { value: 'mods', label: 'Modifiers', count: prefixRows.value.length + suffixRows.value.length }
-  ]
+  const out: Array<{ value: Tab, label: string, count?: number }> = i?.rarity === 'unique'
+    ? []
+    : [{ value: 'mods', label: 'Modifiers', count: prefixRows.value.length + suffixRows.value.length }]
   if (game === 'poe2' && p?.desecrated.length) out.push({ value: 'bones', label: 'Bones', count: p.desecrated.length })
   if (game === 'poe2' && i?.sockets) out.push({ value: 'runes', label: 'Runes', count: runes.value.length })
   if (rolls.value.length) out.push({ value: 'rolls', label: 'Rolls', count: rolls.value.length })

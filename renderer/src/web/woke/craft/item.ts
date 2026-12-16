@@ -23,6 +23,8 @@ export interface ItemMod {
   unrevealed: boolean
   // The data's mod, when found: its family keeps others of the family out.
   mod?: CraftMod
+  // A unique's own modifier ("{ Unique Modifier }"): fixed, no tier, no side.
+  unique?: boolean
   // An unrevealed mod the Craft tool's simulator added: what the bone allows at the Well.
   veil?: { lord?: string, minLevel?: number }
 }
@@ -37,6 +39,8 @@ export interface CraftItem {
   corrupted: boolean
   mirrored: boolean
   fractured: boolean
+  // Quality in %, as the copy shows it.
+  quality: number
   mods: ItemMod[]
   // The data's kind of gear ("Helmets_str_int"), null for one it has no list for.
   kind: string | null
@@ -54,7 +58,7 @@ const RARITY: Partial<Record<ItemRarity, Rarity>> = {
 // { Fractured Crafted Suffix Modifier "of Calamity" (Tier: 3) — Attack, Critical }
 // { Master Crafted Prefix Modifier "Upgraded" (Rank: 2) — Life }
 // { Desecrated Prefix Modifier "Abyssal" (Tier: 1) }, { Unrevealed Desecrated Suffix Modifier }
-const HEADER = /^\{ (?<kinds>[^"{}]*?)\b(?<gen>Prefix|Suffix) Modifier(?: "(?<name>[^"]*)")?(?: \((?:Tier|Rank): (?<tier>\d+)\))?(?: [—-] (?<tags>[^}]*))? \}$/
+const HEADER = /^\{ (?<kinds>[^"{}]*?)\b(?<gen>Prefix|Suffix|Unique) Modifier(?: "(?<name>[^"]*)")?(?: \((?:Tier|Rank): (?<tier>\d+)\))?(?: [—-] (?<tags>[^}]*))? \}$/
 
 // The copy's "Item Class:" -> the game's class name the data uses (PoE 2's runes, corruption list).
 const CLASS_NAMES: Record<string, string> = {
@@ -74,7 +78,8 @@ export function readItemMods (text: string): ItemMod[] {
       if (!m?.groups) continue
       const kinds = m.groups.kinds.toLowerCase()
       current = {
-        gen: m.groups.gen === 'Prefix' ? 'prefix' : 'suffix',
+        gen: m.groups.gen === 'Suffix' ? 'suffix' : 'prefix',
+        ...(m.groups.gen === 'Unique' ? { unique: true } : {}),
         name: m.groups.name ?? '',
         tier: m.groups.tier ? Number(m.groups.tier) : undefined,
         lines: [],
@@ -92,7 +97,8 @@ export function readItemMods (text: string): ItemMod[] {
     if (current && !line.startsWith('(')) {
       if (/ \(fractured\)$/.test(line)) current.fractured = true
       if (/ \(desecrated\)$/.test(line)) current.desecrated = true
-      current.lines.push(line.replace(/ \((?:fractured|crafted|desecrated|augmented)\)$/, ''))
+      // "— Unscalable Value": the copy's note on a fixed unique line, not its text.
+      current.lines.push(line.replace(/ \((?:fractured|crafted|desecrated|augmented)\)$/, '').replace(/ — Unscalable Value$/, ''))
     }
   }
   return out
@@ -116,19 +122,22 @@ export const poe1KindOf: KindOf = (item, file) => {
 // The item's own name: the line after "Rarity:" ("Glyph Turn" on a rare,
 // "Crackling Temple Maul of the Brute" on a magic item).
 const nameOf = (text: string) => /^Rarity: .+\r?\n(.+)$/m.exec(text)?.[1]?.trim() ?? ''
+// A unique's base: the line under its name ("Edyrn's Tusks" / "Ironclad Vestments").
+const uniqueBaseOf = (text: string) => /^Rarity: Unique\r?\n.+\r?\n(.+)$/m.exec(text)?.[1]?.trim()
 const itemClassOf = (text: string) => /^Item Class: (.+)$/m.exec(text)?.[1]?.trim() ?? ''
 
 export function readCraftItem (game: CraftGame, text: string, item: ParsedItem, file: CraftModFile, kindOf: KindOf): CraftItem {
   return {
     game,
     name: nameOf(text) || item.info.refName,
-    base: item.info.refName,
+    base: (item.rarity === ItemRarity.Unique ? uniqueBaseOf(text) : undefined) ?? item.info.refName,
     itemClass: itemClassOf(text) || (item.category ?? ''),
     rarity: (item.rarity && RARITY[item.rarity]) ?? 'normal',
     itemLevel: item.itemLevel ?? 1,
     corrupted: item.isCorrupted,
     mirrored: item.isMirrored ?? false,
     fractured: item.isFractured ?? false,
+    quality: Number(/^Quality: \+(\d+)%/m.exec(text)?.[1] ?? 0),
     mods: readItemMods(text),
     kind: kindOf(item, file)
   }

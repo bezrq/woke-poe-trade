@@ -14,8 +14,9 @@ const RANGE = /\((-?[\d.]+)-(-?[\d.]+)\)/g
 export function rollRows (item: SimItem): RollRow[] {
   const out: RollRow[] = []
   item.mods.forEach((m, i) => {
-    if (!m.mod || m.unrevealed) return
-    const data = m.mod.text.split('\n')
+    // A unique's own mods have no data entry: their copy shows the ranges.
+    if ((!m.mod && !m.unique) || m.unrevealed) return
+    const data = m.mod?.text.split('\n') ?? []
     m.lines.forEach((own, j) => {
       // The copy's own range when it shows one ("177(170-179)%"), else the data's tier.
       const tpl = /\d\(-?[\d.]+--?[\d.]+\)/.test(own) ? own.replace(/-?[\d.]+(\(-?[\d.]+--?[\d.]+\))/g, '$1') : data[j] ?? own
@@ -45,7 +46,7 @@ export interface StatOutcome { key: string, label: string, now: number, worst: n
 
 /** The item with every divinable number rolled by `rnd`. */
 export function divined (item: SimItem, rnd: Random): SimItem {
-  return { ...item, mods: item.mods.map(m => m.mod && !m.unrevealed ? { ...m, lines: rerolled(m, rnd) } : m) }
+  return { ...item, mods: item.mods.map(m => (m.mod || m.unique) && !m.unrevealed ? { ...m, lines: rerolled(m, rnd) } : m) }
 }
 
 /**

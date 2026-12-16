@@ -196,6 +196,46 @@ test('Craft, PoE 2: a dagger takes a rune, shown on the card with its DPS change
   await expect(win.locator('[data-craft-corrupt]', { hasText: 'corrupted enchantment' })).toBeVisible()
 })
 
+test('Craft, PoE 2: a unique opens, a Divine and a Vaal Orb work on it, then an Architect\'s Orb', async ({ overlay }) => {
+  const win = await open(overlay, 'poe2/UniqueItem.txt', 'poe2')
+  const card = win.locator('[data-craft-card]')
+  await expect(card).toContainText('The Eternal Spark')
+  await expect(card).toContainText('Crystal Focus')
+  await expect(win.locator('[data-craft-art] img')).toBeVisible()
+  await expect(card.locator('[data-craft-mod]')).toHaveCount(5)
+  await expect(card).toContainText('increased Energy Shield')
+  // Only what takes a unique is on the rail; no Architect's Orb before corruption.
+  await expect(win.locator('[data-craft-action="divine"]')).toBeVisible()
+  await expect(win.locator('[data-craft-action="exalt"]')).toHaveCount(0)
+  await expect(win.locator('[data-craft-action="architect"]')).toHaveCount(0)
+
+  // The Divine Orb: each ranged number on the unique, and the totals it moves.
+  await win.locator('[data-craft-action="divine"]').click()
+  await expect(win.locator('[data-craft-roll]').first()).toBeVisible()
+  await expect(win.locator('[data-craft-divine]')).toContainText('Elemental resistance')
+  await overlay.page.keyboard.press('Escape')
+
+  // The Vaal Orb on a unique: its values multiplied, not mods rerolled.
+  await win.locator('[data-craft-action="vaal"]').click()
+  await expect(win.locator('[data-craft-corrupt]', { hasText: '×0.78' })).toBeVisible()
+  await expect(win.locator('[data-craft-corrupt]', { hasText: 'rerolled' })).toHaveCount(0)
+  await overlay.snap('craft-poe2-unique-vaal')
+  // Clicking a modifier on the card while holding the orb uses it.
+  await card.locator('[data-craft-mod]').first().click()
+  await expect(card).toContainText('Corrupted')
+  // Corrupted: the Architect's Orb, with its two outcomes listed.
+  await win.locator('[data-craft-action="architect"]').click()
+  await expect(win.locator('[data-craft-corrupt]', { hasText: 'second corruption enchantment' })).toBeVisible()
+  await expect(win.locator('[data-craft-corrupt]', { hasText: 'destroyed' })).toBeVisible()
+  await overlay.snap('craft-poe2-unique-architect')
+  // Pressed until it survives: the card then says Twice Corrupted.
+  for (let i = 0; i < 12 && !(await card.textContent())?.includes('Twice Corrupted'); i++) {
+    await win.locator('[data-craft-use]').click()
+    if (await card.locator('[data-craft-destroyed]').count()) await overlay.page.keyboard.press('Control+z')
+  }
+  await expect(card.locator('[data-craft-corrupted]')).toHaveText('Twice Corrupted')
+})
+
 test('Craft, PoE 2: a waystone has no mod list, and says so', async ({ overlay }) => {
   await overlay.boot({ game: 'poe2' })
   await expect.poll(() => overlay.page.evaluate(() => performance.getEntriesByType('resource').some(e => e.name.includes('WidgetCraft'))), SLOW).toBe(true)

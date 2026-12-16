@@ -1,7 +1,7 @@
 <template>
   <div :key="tick" :class="[$style.card, fresh && $style.thump]" data-craft-card>
     <div v-if="fresh" :class="$style.burst" :style="{ '--burst': burst }" />
-    <div :class="$style.art" data-craft-art><WIcon :item="item.base" size="lg" title="" /></div>
+    <div :class="$style.art" data-craft-art><WIcon :item="art" size="lg" title="" /></div>
     <div :class="$style.head">
       <div :class="[$style.name, `w-rarity-${item.rarity}`]" data-no-item-tip="the crafted item itself: its mods are listed below">{{ item.name }}</div>
       <div v-if="item.base !== item.name" :class="$style.base"><span v-item-tip="{ name: item.base }">{{ item.base }}</span></div>
@@ -13,6 +13,7 @@
     <div v-if="defenceProps.length" :class="$style.block" data-craft-defence>
       <div v-for="p in defenceProps" :key="p.label">{{ p.label }}: <b class="w-num" :style="{ color: AUG }">{{ p.value }}</b><b v-if="p.delta" class="w-num" :class="$style.delta" :style="{ color: p.delta > 0 ? 'var(--w-up)' : 'var(--w-down)' }"> {{ p.delta > 0 ? '+' : '' }}{{ p.delta }}</b></div>
     </div>
+    <div v-if="item.quality" :class="$style.block" data-craft-quality>Quality: <b class="w-num" :style="{ color: AUG }">+{{ item.quality }}%</b></div>
     <div :class="[$style.block, $style.dim]"><span>{{ item.itemClass }} · Item Level <b class="w-num">{{ item.itemLevel }}</b></span></div>
 
     <div v-if="item.sockets" :class="[$style.block, $style.sockets]">
@@ -20,9 +21,11 @@
       <span v-for="(s, i) in socketList" :key="i" :class="[$style.socket, s.fresh && $style.pop]" :style="{ background: s.colour }" :title="s.name" />
     </div>
 
+    <div v-if="item.destroyed" :class="$style.destroyed" data-craft-destroyed>Destroyed</div>
     <div v-if="implicits.length || item.enchant" :class="$style.block">
       <div v-for="(l, i) in implicits" :key="i" :class="$style.implicit"><CraftText :text="l" /></div>
       <div v-if="item.enchant" :class="[$style.enchant, fresh && !prev?.enchant && $style.new]"><CraftText :text="item.enchant" /></div>
+      <div v-if="item.enchant2" :class="[$style.enchant, fresh && !prev?.enchant2 && $style.new]" data-craft-enchant2><CraftText :text="item.enchant2" /></div>
     </div>
 
     <div v-if="runeLines.length" :class="$style.block">
@@ -32,9 +35,9 @@
     <div :class="$style.block">
       <div
         v-for="(m, i) in modRows" :key="i"
-        :class="[$style.mod, $style[m.state], m.anim && $style[m.anim], m.mod && $style.live]"
+        :class="[$style.mod, $style[m.state], m.anim && $style[m.anim], m.mod && $style.live, m.mod?.unique && $style.uniq]"
         :data-craft-mod="m.anim === 'ghost' ? undefined : m.gen"
-        @click.stop="m.mod && emit('pick', m.mod)"
+        @click.stop="emit('pick', m.mod ?? null)"
         @contextmenu.prevent.stop="m.mod && emit('menu', m.mod, $event)">
         <span :class="$style.tag" :style="{ color: m.tagColour }">{{ m.tag }}</span>
         <span :class="$style.lines"><span v-for="(l, j) in m.lines" :key="j" class="block"><CraftText :text="l" /></span></span>
@@ -47,8 +50,8 @@
     </div>
 
     <div v-if="item.fractured" :class="$style.fracturedItem">Fractured Item</div>
-    <div v-if="item.corrupted" :class="$style.corrupted">Corrupted</div>
-    <div v-else :class="[$style.block, $style.dim]">{{ openText }}</div>
+    <div v-if="item.corrupted" :class="$style.corrupted" data-craft-corrupted>{{ item.enchant2 ? 'Twice Corrupted' : 'Corrupted' }}</div>
+    <div v-else-if="item.rarity !== 'unique'" :class="[$style.block, $style.dim]">{{ openText }}</div>
 
     <div v-if="stats" :class="$style.dps">
       <span>Physical <b class="w-num">{{ stats.pdps.toFixed(1) }}</b></span>
@@ -62,6 +65,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { vItemTip, WIcon } from '../ui'
+import { gameIcon } from '../ui/game-icons'
 import type { WeaponStats } from '@/web/woke/ui/tooltip/weapon-stats'
 import CraftText from './CraftText.vue'
 import { transformLine, type SimItem } from './sim'
@@ -92,7 +96,7 @@ const props = defineProps<{
   defence?: Defences | null
   prevDefence?: Defences | null
 }>()
-const emit = defineEmits<{ pick: [ItemMod], menu: [ItemMod, MouseEvent] }>()
+const emit = defineEmits<{ pick: [ItemMod | null], menu: [ItemMod, MouseEvent] }>()
 
 const defenceProps = computed(() => {
   const d = props.defence
@@ -132,7 +136,11 @@ const runeLines = computed(() => {
   return out
 })
 
+// A unique's own art when the data has it, else its base's.
+const art = computed(() => props.item.rarity === 'unique' && gameIcon(props.item.name) ? props.item.name : props.item.base)
+
 const tierTag = (m: ItemMod) => {
+  if (m.unique) return ''
   const side = m.gen === 'prefix' ? 'P' : 'S'
   if (m.unrevealed) return `${side} ?`
   if (m.desecrated) return `${side} Des`
@@ -148,7 +156,7 @@ const modRows = computed(() => {
       mod: m as ItemMod | null,
       gen: m.gen,
       tag: tierTag(m),
-      tagColour: m.unrevealed || m.desecrated ? 'var(--w-mod-desecrated)' : m.fractured ? 'var(--w-mod-fractured)' : m.gen === 'prefix' ? '#c9a45a' : '#7fb0c9',
+      tagColour: m.unrevealed || m.desecrated ? 'var(--w-mod-desecrated)' : m.fractured ? 'var(--w-mod-fractured)' : m.unique ? 'var(--w-r-unique, #af6025)' : m.gen === 'prefix' ? '#c9a45a' : '#7fb0c9',
       state: m.unrevealed ? 'veiled' : m.fractured ? 'fractured' : m.desecrated ? 'desecrated' : m.crafted ? 'crafted' : 'magic',
       anim,
       lines: m.unrevealed ? [`Unrevealed Desecrated ${m.gen === 'prefix' ? 'Prefix' : 'Suffix'}${m.veil?.lord ? ` (${m.veil.lord})` : ''}`] : m.lines.map(l => transformLine(withRange(l), props.transform))
@@ -191,6 +199,8 @@ const openText = computed(() => {
 .enchant { color: var(--w-mod-enchant); }
 .rune { color: var(--w-mod-enchant); display: grid; grid-template-columns: 3.2rem minmax(0, 1fr); text-align: left; }
 .mod { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr) auto; align-items: baseline; text-align: left; gap: var(--w-s1); border-radius: var(--w-r-sm); }
+.mod.uniq { display: block; text-align: center; }
+.mod.uniq .tag { display: none; }
 .tag { font-family: var(--w-small); font-size: var(--w-fs-xs); text-align: left; white-space: nowrap; }
 .lines { min-width: 0; }
 .live { cursor: pointer; }
@@ -205,6 +215,7 @@ const openText = computed(() => {
 .veiled { color: var(--w-mod-desecrated); font-style: italic; }
 .preview { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr); text-align: left; color: var(--tone); border: 1px dashed var(--tone); border-radius: var(--w-r-sm); padding: 0 var(--w-s1); }
 .corrupted { color: var(--w-mod-corrupted); font-weight: 600; }
+.destroyed { position: absolute; inset: 40% 10% auto; z-index: 3; padding: var(--w-s2); text-align: center; font-family: var(--w-head); font-size: 1.6em; color: #ff5a4a; border: 2px solid #ff5a4a; background: rgba(20, 0, 0, 0.85); transform: rotate(-6deg); pointer-events: none; }
 .dps { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--w-s1) var(--w-s3); border-top: 1px solid var(--w-border); padding-top: var(--w-s1); color: var(--w-text-dim); position: relative; font-size: var(--w-fs-sm); }
 .dps b { color: var(--w-text); }
 .total { font-size: var(--w-fs-md); }
