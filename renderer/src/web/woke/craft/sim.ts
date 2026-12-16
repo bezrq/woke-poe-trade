@@ -69,8 +69,13 @@ export function rerolled (m: ItemMod, rnd: Random): string[] {
       return line.replace(COPY_RANGE, (_, r: string) => `${rollText(r, rnd).replace(/^\(|\)$/g, '')}${r}`)
     }
     COPY_RANGE.lastIndex = 0
-    return data[j] != null ? rollText(data[j], rnd) : line ?? ''
+    return data[j] != null ? rollKeep(data[j], rnd) : line ?? ''
   })
+}
+
+/** A rolled line that keeps each number's tier range, as an advanced copy shows it: "+10(6-10)% to X". */
+export function rollKeep (text: string, rnd: Random): string {
+  return text.replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, (r: string) => `${rollText(r, rnd)}${r}`)
 }
 
 /** A mod from the data as an item mod, numbers rolled. */
@@ -79,7 +84,7 @@ export function rolledMod (mod: CraftMod, rnd: Random, extra: Partial<ItemMod> =
     gen: mod.gen,
     name: mod.name,
     tier: mod.tier,
-    lines: mod.text.split('\n').map(l => rollText(l, rnd)),
+    lines: mod.text.split('\n').map(l => rollKeep(l, rnd)),
     tags: [],
     fractured: false,
     crafted: false,
@@ -146,7 +151,7 @@ function removable (item: SimItem, pool: ModPool, action: CraftAction, omens: Cr
 export interface PressResult { item: SimItem, note: string, odds: string }
 
 /** One press of `action` on the item: a real result, drawn at random. null when it can't be used. */
-export function press (item: SimItem, pool: ModPool, action: CraftAction, omens: CraftOmen[], rnd: Random, extra: { corruptions?: string[], game: 'poe1' | 'poe2' }): PressResult | null {
+export function press (item: SimItem, pool: ModPool, action: CraftAction, omens: CraftOmen[], rnd: Random, extra: { corruptions?: string[], game: 'poe1' | 'poe2', socketable?: boolean }): PressResult | null {
   if (item.corrupted) return null
   const check = outcomeOf(item, pool, action, omens)
   if (!check.ok) return null
@@ -260,13 +265,14 @@ export function freeOf (item: CraftItem): Record<Gen, number> {
 }
 
 /** The Vaal Orb's outcomes, as the window lists them. Their odds aren't in our data. */
-export function corruptOutcomes (game: 'poe1' | 'poe2', enchants: string[]): Array<{ id: string, label: string, list?: string[] }> {
+export function corruptOutcomes (game: 'poe1' | 'poe2', enchants: string[], socketable = true): Array<{ id: string, label: string, list?: string[] }> {
   if (game === 'poe2') {
+    // A socket only where runes go: not on flasks, charms, jewels or jewellery.
     return [
       { id: 'none', label: 'No change: only Corrupted' },
       { id: 'enchant', label: 'Gains a corrupted enchantment', list: enchants },
       { id: 'reroll', label: 'Up to half of its modifiers rerolled' },
-      { id: 'socket', label: 'Gains a rune socket' }
+      ...(socketable ? [{ id: 'socket', label: 'Gains a rune socket' }] : [])
     ]
   }
   return [
@@ -277,9 +283,9 @@ export function corruptOutcomes (game: 'poe1' | 'poe2', enchants: string[]): Arr
   ]
 }
 
-function corrupt (item: SimItem, pool: ModPool, rnd: Random, extra: { corruptions?: string[], game: 'poe1' | 'poe2' }): PressResult {
+function corrupt (item: SimItem, pool: ModPool, rnd: Random, extra: { corruptions?: string[], game: 'poe1' | 'poe2', socketable?: boolean }): PressResult {
   const odds = 'Which outcome: not in our data, each taken as equally likely'
-  const list = corruptOutcomes(extra.game, extra.corruptions ?? []).filter(o => o.id !== 'enchant' || o.list?.length)
+  const list = corruptOutcomes(extra.game, extra.corruptions ?? [], extra.socketable ?? true).filter(o => o.id !== 'enchant' || o.list?.length)
   const o = one(list, rnd)
   const done: SimItem = { ...item, corrupted: true }
   switch (o.id) {
@@ -357,7 +363,9 @@ export function revealPool (item: SimItem, pool: ModPool, veiled: ItemMod): Craf
   const veil = veiled.veil
   const taken = new Set(item.mods.filter(m => m !== veiled && m.mod).flatMap(m => familyParts(m.mod!.family)))
   return pool.desecrated.filter(d =>
-    d.gen === veiled.gen && d.level <= item.itemLevel && d.level >= (veil?.minLevel ?? 0) &&
+    // No item level check: every armour/weapon desecrated mod is level 65 in the
+    // data, yet Gnawed bones are made for items up to 64 (poe2db).
+    d.gen === veiled.gen && d.level >= (veil?.minLevel ?? 0) &&
     (!veil?.lord || lordOf(d) === veil.lord) &&
     !familyParts(d.family).some(f => taken.has(f)))
 }

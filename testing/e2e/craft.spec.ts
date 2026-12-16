@@ -42,6 +42,17 @@ test('Craft, PoE 1: a rare body armour, the full lists, an Exalted Orb pressed a
   // Prefixes and suffixes side by side, each with its own groups.
   await expect(win.locator('[data-craft-side="prefix"]')).toBeVisible()
   await expect(win.locator('[data-craft-side="suffix"] [data-craft-group="special"]')).toContainText('Only from Essence of')
+  // Search narrows both columns to the mods with every word.
+  await win.locator('[data-craft-mod-search]').fill('cold resistance')
+  await expect(win.locator('[data-craft-row]').first()).toContainText('Cold')
+  for (const t of await win.locator('[data-craft-row] [class*="rowText"]').allTextContents()) expect(t.toLowerCase()).toContain('cold')
+  await win.locator('[data-craft-mod-search]').fill('')
+  // Every section folds from its header, and opens again.
+  const special = win.locator('[data-craft-side="suffix"] [data-craft-group="special"]')
+  await special.locator('[data-craft-fold]').click()
+  await expect(special.locator('[data-craft-row]').first()).toBeHidden()
+  await special.locator('[data-craft-fold]').click()
+  await expect(special.locator('[data-craft-row]').first()).toBeVisible()
   const [pre, suf] = [(await win.locator('[data-craft-side="prefix"]').boundingBox())!, (await win.locator('[data-craft-side="suffix"]').boundingBox())!]
   expect(Math.abs(pre.y - suf.y)).toBeLessThan(4)
   await overlay.snap('craft-poe1-lists')
@@ -58,9 +69,20 @@ test('Craft, PoE 1: a rare body armour, the full lists, an Exalted Orb pressed a
   await expect(mods).toHaveCount(3)
   await win.locator('[data-craft-redo]').click()
   await expect(mods).toHaveCount(4)
+  // Ctrl+Z and the mouse's Back button undo too; Ctrl+Y and Forward redo.
+  await overlay.page.keyboard.press('Control+z')
+  await expect(mods).toHaveCount(3)
+  await overlay.page.keyboard.press('Control+y')
+  await expect(mods).toHaveCount(4)
+  await overlay.page.evaluate(() => document.body.dispatchEvent(new MouseEvent('mouseup', { button: 3, bubbles: true })))
+  await expect(mods).toHaveCount(3)
+  await overlay.page.evaluate(() => document.body.dispatchEvent(new MouseEvent('mouseup', { button: 4, bubbles: true })))
+  await expect(mods).toHaveCount(4)
 
   // An essence: its guaranteed mod.
   await win.locator('[data-craft-essences]').click()
+  await win.locator('[data-craft-essence-search]').fill('screaming greed')
+  await expect(win.locator('[data-craft-essence]')).toHaveCount(1)
   await win.locator('[data-craft-essence="Screaming Essence of Greed"]').click()
   await expect(win.locator('[data-craft-forced]')).toContainText('maximum Life')
 })
@@ -97,6 +119,15 @@ test('Craft, PoE 1: carry an orb to the item, open a mod from the card, change o
   await expect(win.locator('[data-craft-divine]')).toContainText('Energy Shield')
   await expect(win.locator('[data-craft-roll]').first()).toBeVisible()
   await overlay.snap('craft-poe1-divine')
+
+  // Closing the window takes the held currency with it: nothing left on the mouse.
+  await expect(overlay.page.locator('[data-craft-held]')).toBeVisible()
+  await win.locator('button[title="Hide"]').first().click()
+  // The check runs a few times a second while the mouse moves.
+  await overlay.page.mouse.move(300, 300)
+  await overlay.page.waitForTimeout(300)
+  await overlay.page.mouse.move(310, 310)
+  await expect(overlay.page.locator('[data-craft-held]')).toHaveCount(0)
 })
 
 test('Craft, PoE 1: a weapon shows its damage and DPS', async ({ overlay }) => {
@@ -116,7 +147,7 @@ test('Craft, PoE 2: a rare ring, Greater Exalted Orb, an omen, and a bone reveal
   await win.locator('[data-craft-action="exalt"]').click()
   await win.locator('[data-craft-grade="exalt:greater"]').click()
   await expect(win.locator('[data-craft-picked]')).toContainText('Greater Exalted Orb')
-  await expect(win.locator('[data-craft-picked]')).toContainText('level 35 or more')
+  await expect(win.locator('[data-craft-picked]')).toContainText('lvl 35+')
   // Dextral Exaltation: suffixes only, and the ring has no room for one.
   await win.locator('[data-craft-omen="Omen of Dextral Exaltation"]').click()
   await expect(win.locator('[data-craft-why]')).toContainText('No free suffix slot')
