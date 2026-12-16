@@ -3,13 +3,20 @@
        (GameTooltip.vue): a PoE 2 gem's side in Ctrl+Space shows its own
        tooltip instead of rows of labels. The name is already the card's title,
        so it's no item-tip target of its own. -->
-  <div :class="[$style.tip, $style[shown.frame]]" data-no-item-tip="the item's own tooltip, drawn in place" @wheel="onWheel">
-    <header :class="$style.head">
+  <div
+    :class="[$style.tip, $style[shown.frame]]" data-no-item-tip="the item's own tooltip, drawn in place"
+    :data-tip-game="poe2 ? 'poe2' : 'poe1'" :data-tip-gem="shown.frame.startsWith('gem-') || undefined" :data-tip-frame="shown.frame"
+    :style="sepArt ? { '--sep': sepArt } : undefined" @wheel="onWheel"
+  >
+    <header :class="[$style.head, { [$style.headArt]: headArt, [$style.double]: !!shown.base, [$style.gemHead]: poe2 && !!shown.icon && shown.frame.startsWith('gem-') }]" :style="headArt">
+      <img v-if="shown.icon" :src="shown.icon" alt="" :class="$style.headIcon">
+      <span v-if="poe2 && model.sockets" :class="[$style.sockets, { [$style.besideBadge]: hasBadge(shown.source) }]" :style="{ '--socket-art': `url(${SUPPORT_SOCKET_ART})` }" data-gem-sockets><i v-for="n in model.sockets" :key="n" /></span>
       <div>{{ shown.name }}</div>
-      <div v-if="shown.base">{{ shown.base }}</div>
+      <div v-if="shown.base" :class="$style.sub">{{ shown.base }}</div>
       <TipSourceBadge v-if="hasBadge(shown.source)" :source="shown.source" />
     </header>
-    <TipLevelBar v-if="shown.level" :level="shown.level" />
+    <!-- PoE 2 says "Level: 7" in its lines, as the game does; the wheel still moves it. -->
+    <TipLevelBar v-if="shown.level && !poe2" :level="shown.level" />
     <TipSections :model="shown" :block-class="$style.block" live item-links />
     <img v-if="shown.art" :src="shown.art" alt="" :class="$style.art">
   </div>
@@ -22,6 +29,9 @@ import TipLevelBar from './TipLevelBar.vue'
 import TipSourceBadge from './TipSourceBadge.vue'
 import { hasBadge } from './tip-content'
 import TipSections from './TipSections.vue'
+import { SUPPORT_SOCKET_ART, headerArt, separatorArt } from './tip-art'
+import { isPoe2Data } from '@/assets/data'
+import './tip-tones.css'
 import { loadKeywords } from './keywords'
 import { levelWheel } from './level-wheel'
 import type { LevelWheel } from './level-wheel'
@@ -38,6 +48,9 @@ const emit = defineEmits<{ (e: 'level', level: number | null): void }>()
 watch(level, l => emit('level', l))
 const shown = computed(() => level.value != null && props.at ? props.at(level.value) : props.model)
 loadKeywords()
+const poe2 = isPoe2Data()
+const headArt = computed(() => headerArt(shown.value.frame, !!shown.value.base))
+const sepArt = computed(() => separatorArt(shown.value.frame))
 
 // level-wheel.ts: at either end the wheel isn't taken, so the pane scrolls on
 // to the level table under it.
@@ -87,5 +100,41 @@ function onWheel (e: WheelEvent) {
   border-bottom: 1px solid rgba(var(--tip-rgb), 0.7);
 }
 .block { padding: 5px 14px; }
-.block + .block { background: linear-gradient(90deg, transparent, rgba(var(--tip-rgb), 0.6), transparent) top / 80% 1px no-repeat; }
+.block + .block { background: var(--sep, none) center top / auto 8px no-repeat, linear-gradient(90deg, transparent, var(--tt-sep, rgba(var(--tip-rgb), var(--sep-line, 0.6))), transparent) top / 80% 1px no-repeat; }
+/* The game's header art (tip-art.ts): ends fixed, the middle repeats. */
+.headArt {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 34px;
+  padding: 2px 34px;
+  background-position: left center, right center, center;
+  background-size: auto 100%;
+  background-repeat: no-repeat, no-repeat, repeat-x;
+  border-bottom: 0;
+}
+.headArt.double { min-height: 54px; padding: 2px 46px; }
+.sub { color: var(--tt-sub, inherit); font-size: var(--w-fs-lg); }
+/* A PoE 2 gem, as the game's skill tooltip: its icon framed on the left, the
+ * name and kind beside it, left-aligned. */
+.gemHead {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 10px;
+  align-items: center;
+  padding: 8px 14px 4px;
+  text-align: left;
+  background: none;
+  border-bottom: 0;
+}
+.gemHead > .headIcon { position: static; grid-row: 1 / 3; width: 52px; height: 52px; transform: none; border: 1px solid #616161; background: #000; }
+.gemHead > .sub { align-self: start; }
+.gemHead > :not(.headIcon):not(.sub):not(.sockets) { align-self: end; }
+
+/* A listed PoE 2 gem's support sockets: the game's rings in the header's top right. */
+.sockets { position: absolute; top: 8px; right: 10px; display: flex; gap: 2px; }
+.besideBadge { right: 46px; }
+.sockets > i { width: 24px; height: 24px; background: var(--socket-art) center / contain no-repeat; }
+.headIcon { position: absolute; left: 6px; top: 50%; width: 40px; height: 40px; transform: translateY(-50%); object-fit: contain; }
 </style>

@@ -57,6 +57,8 @@ export interface ItemTipRef {
   // Shown as it is, with no lookup: an item whose own mods are known (a sold
   // item from the trade history).
   content?: TipContent
+  // A listed PoE 2 skill gem's support sockets: drawn as the game's rings.
+  sockets?: number
 }
 
 const SHOW_DELAY_MS = 60
@@ -230,7 +232,8 @@ async function tipFor (ref: ItemTipRef): Promise<{ model: TipModel | null, marke
       if (base) return { ...base, market }
     }
     // Not a gear base (PoE 1's bases take no "You have" either): stash sync's count.
-    return { model: await loadPoe2Tip(ref.name, kind, ref.variant, withHeld, market), market }
+    const model = await loadPoe2Tip(ref.name, kind, ref.variant, withHeld, market)
+    return { model: model && ref.sockets ? { ...model, sockets: ref.sockets } : model, market }
   }
   if (ref.type === 'Viscera') return visceraTip(ref)
   if (ref.type === 'Beast') return beastTip(ref)
@@ -682,6 +685,14 @@ function menuOwner (target: EventTarget | null): HTMLElement | null {
 
 // Marks an element that shows the item tooltip, for the e2e hover gate
 // (testing/e2e/tip-audit.ts): a row naming an item must be inside one.
+/** The tooltip v-item-tip would show for `ref`, for a row whose hover is its own
+ *  (a trade listing's): shown at `el` once loaded, if the pointer is still on it. */
+export async function showRefTipAt (el: HTMLElement, ref: ItemTipRef): Promise<void> {
+  const { model, market } = await tipFor(ref)
+  if (!model || !el.isConnected || !el.matches(':hover')) return
+  showTipAt(el, { kind: 'lookup', model, market })
+}
+
 function mark (el: HTMLElement, ref: ItemTipRef | null | undefined) {
   const on = !!ref?.name
   if (on !== el.hasAttribute('data-item-tip')) el.toggleAttribute('data-item-tip', on)

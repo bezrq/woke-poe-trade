@@ -5,6 +5,7 @@
 // (Guy's screenshot), PoE 1 with a unique that gives Onslaught.
 import { test, expect } from './harness'
 import type { Overlay } from './harness'
+import { poe2Item, poe2League, routePoe2 } from './poe2-world'
 
 test.describe.configure({ mode: 'parallel' })
 
@@ -106,4 +107,70 @@ test('PoE 1: a unique\'s Onslaught opens the game\'s Onslaught tooltip once pinn
   await expect(kw).toHaveCount(0)
   await expect(tip).toHaveCount(0)
   expect(overlay.errors).toEqual([])
+})
+
+// PoE 2's look, item by item, against Guy's in-game screenshots (17 Dec):
+// each tooltip by itself, to lay over the game's. A gem is the game's skill
+// tooltip (icon and name on the left, "Level:" first, no bar); the others the
+// game's own header art per rarity.
+const LOOKS: Array<{ query: string, name: string, frame: string, has?: string }> = [
+  { query: 'sunder', name: 'Sunder', frame: 'gem-' },
+  { query: 'briskwrap', name: 'Briskwrap', frame: 'unique', has: 'Body Armour' },
+  { query: 'crown mace', name: 'Crown Mace', frame: 'normal', has: 'One Hand Mace' },
+  { query: "glassblower's bauble", name: "Glassblower's Bauble", frame: 'currency' }
+]
+test('PoE 2: gem, unique, base and currency tooltips in the game\'s look', async ({ overlay }) => {
+  const { panel, box } = await palette(overlay, 'poe2')
+  for (const look of LOOKS) {
+    await box.fill(look.query)
+    // The picked row draws its tooltip in place; another row's opens on hover.
+    const inline = panel.locator(`[data-tip-game="poe2"][data-tip-frame^="${look.frame}"]`).filter({ hasText: look.name }).first()
+    const hover = overlay.page.locator(`[role="tooltip"][data-tip-game="poe2"][data-tip-frame^="${look.frame}"]`).filter({ hasText: look.name }).first()
+    let tip = inline
+    await expect(async () => {
+      if (await inline.isVisible()) { tip = inline; return }
+      await panel.getByText(look.name, { exact: true }).first().hover({ timeout: 1000 })
+      await expect(hover).toBeVisible({ timeout: 2000 })
+      tip = hover
+    }).toPass({ timeout: 20_000 })
+    await test.info().attach(`poe2 look ${look.name}`, { body: await tip.screenshot(), contentType: 'image/png' })
+    // The item class the game names first.
+    if (look.has) await expect(tip).toContainText(look.has)
+    if (look.frame.startsWith('gem-')) {
+      // The skill tooltip: "Level:" in its lines, and no level bar.
+      await expect(tip).toContainText('Level:')
+      expect(await tip.evaluate(el => getComputedStyle(el.querySelector('header')!).textAlign)).toBe('left')
+    } else {
+      expect(await tip.evaluate(el => getComputedStyle(el.querySelector('header')!).backgroundImage)).toContain('/images/item-frame/poe2/')
+    }
+  }
+  expect(overlay.errors).toEqual([])
+})
+
+// Guy's Sunder shot: a listed gem's support sockets are rings in the header's
+// top right. A gem listing's row had no tooltip before this.
+test('PoE 2: a listed skill gem shows the game\'s gem tooltip with a ring per support socket', async ({ overlay }) => {
+  const gem = { frameType: 4, typeLine: 'Spark', baseType: 'Spark', sockets: Array.from({ length: 5 }, () => ({ group: 0, type: 'gem' })) }
+  await routePoe2(overlay, { listings: [{ amount: 2, currency: 'exalted', fee: 1, item: gem }] })
+  await overlay.boot({ game: 'poe2', patch: (c: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+    poe2League(c)
+    c.widgets.find((w: { wmType: string }) => w.wmType === 'price-check').wokeNinjaInstant = false
+  } })
+  const panel = overlay.widget('price-check')
+  await expect(async () => {
+    await overlay.copyItem(poe2Item('SkillGemSockets'))
+    await expect(panel).toContainText('Spark', { timeout: 1500 })
+  }).toPass({ timeout: 30_000 })
+  const rows = panel.locator('.w-pc-table tbody tr[data-item-tip]')
+  await expect(async () => {
+    const search = panel.getByRole('button', { name: 'Search', exact: true })
+    if (await search.isVisible()) await search.click()
+    await expect(rows).toHaveCount(1, { timeout: 2000 })
+  }).toPass({ timeout: 30_000 })
+  await rows.first().locator('td').first().hover()
+  const tip = overlay.page.locator('[data-tip-frame^="gem-"]').filter({ hasText: 'Spark' })
+  await expect(tip).toBeVisible({ timeout: 10_000 })
+  await expect(tip.locator('[data-gem-sockets] > i')).toHaveCount(5)
+  await overlay.page.waitForTimeout(300)
+  await test.info().attach('poe2 look listed gem sockets', { body: await tip.screenshot(), contentType: 'image/png' })
 })

@@ -44,7 +44,8 @@ export function poe2UniqueTip (name: string, u: Poe2UniqueInfo): TipModel {
     base: u.base || undefined,
     frame: 'unique',
     sections: present([
-      u.level && u.level > 1 ? [[{ text: 'Requires ', tone: 'label' }, { text: `Level ${u.level}`, tone: 'value' }]] : [],
+      classLines(u.base),
+      u.level && u.level > 1 ? [[{ text: 'Requires: ', tone: 'label' }, { text: `Level ${u.level}`, tone: 'value' }]] : [],
       (u.implicit ?? []).map(m => line(modText(m), 'mod')),
       (u.explicit ?? []).map(m => line(modText(m), 'mod')),
       (u.flavour ?? []).map(f => line(f, 'flavour')),
@@ -65,7 +66,7 @@ export function poe2StackableTip (name: string, s: Poe2Stackable): TipModel {
       augment ? augment.stats.map(t => line(t, 'mod')) : [],
       augment?.bonded?.length ? [line('Bonded:', 'label'), ...augment.bonded.map(t => line(t, 'mod'))] : [],
       s.text ? [line(s.text, 'text')] : [],
-      s.help ? [line(s.help, 'dim')] : []
+      s.help ? [line(s.help, 'help')] : []
     ])
   }
 }
@@ -185,6 +186,12 @@ export interface Poe2BaseFacts {
   flask?: Poe2Flask
 }
 
+/** "One Hand Mace", "Body Armour": the item class the game names first, from its base. */
+export function classLines (base: string | undefined): TipLine[] {
+  const cls = base ? ITEM_BY_REF('ITEM', base)?.find(r => r.craftable?.category)?.craftable?.category : undefined
+  return cls ? [line(cls, 'label')] : []
+}
+
 /** A gear base's tooltip, in the game's order: its defences, what it needs,
  *  its implicits, a trap's skill, then the item level its top tiers need.
  *  Its uniques go in the tooltip's list (poe2BaseUniques). */
@@ -197,7 +204,7 @@ export function poe2BaseTip (name: string, rows: readonly Poe2BaseRow[], facts: 
     name,
     frame: 'normal',
     sections: present([
-      [...defences, ...weaponLines(facts.weapon)],
+      [...classLines(name), ...defences, ...weaponLines(facts.weapon)],
       // A flask or charm says these in its own lines (flaskSections).
       need && !facts.flask ? [need] : [],
       !facts.flask ? (facts.implicits ?? []).map(t => line(t, 'mod')) : [],
@@ -223,11 +230,11 @@ export function weaponLines (w: Poe2BaseWeapon | undefined): TipLine[] {
   ]
 }
 
-/** "Requires Level 70, 67 Str, 67 Int", as PoE 1's base tooltip words it. */
+/** "Requires: Level 70, 67 Str, 67 Int", as the game words it. */
 export function needsLine (n: Poe2BaseNeeds | undefined): TipLine | null {
   if (!n) return null
   const parts = [...(n.level > 1 ? [`Level ${n.level}`] : []), ...(n.str ? [`${n.str} Str`] : []), ...(n.dex ? [`${n.dex} Dex`] : []), ...(n.int ? [`${n.int} Int`] : [])]
-  return parts.length ? [{ text: 'Requires ', tone: 'label' }, { text: parts.join(', '), tone: 'value' }] : null
+  return parts.length ? [{ text: 'Requires: ', tone: 'label' }, { text: parts.join(', '), tone: 'value' }] : null
 }
 
 const secs = (n: number) => `${n} Second${n === 1 ? '' : 's'}`
@@ -243,7 +250,7 @@ export function flaskSections (f: Poe2Flask): TipLine[][] {
   for (const b of f.buff ?? []) props.push(line(b, 'value'))
   return [
     props,
-    f.level && f.level > 1 ? [[{ text: 'Requires ', tone: 'label' }, { text: `Level ${f.level}`, tone: 'value' }]] : [],
+    f.level && f.level > 1 ? [[{ text: 'Requires: ', tone: 'label' }, { text: `Level ${f.level}`, tone: 'value' }]] : [],
     (f.lines ?? []).map(t => line(t, 'mod'))
   ]
 }
