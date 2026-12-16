@@ -84,7 +84,9 @@ const FILE = path.join(DROPS_DIR, 'poe1-levels.json')
 // lifeforce, and drop tier 3+ rares, show through Very strict where NeverSink stops sooner.
 // +98 on purpose (Guy 2026-12-17, WOKEPOET-1036): plain utility flasks in maps
 // 75+ hide from Strict where NeverSink shows them to Strict or Very strict.
-const STD_GAP_BUDGET = 6808
+// +37 on purpose (Guy 2026-12-17, WOKEPOET-1037): Very strict's gear line 44 -> 31,
+// so magic gear with marked mods and low-tier rares show one level longer than NeverSink.
+const STD_GAP_BUDGET = 6845
 const LEVELS = LEVEL_IDS.length
 
 // Each level's filter, per tuning (Guy 2026-12-02: the default as close to
