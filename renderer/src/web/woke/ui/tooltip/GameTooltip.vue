@@ -1,6 +1,7 @@
 <template>
   <Teleport to="body">
     <div v-if="tip" ref="el" :class="[$style.tip, frame, { [$style.wide]: listing || swap || itemCompare, [$style.pinned]: tipPinned }]" :style="[pos, sepArt ? { '--sep': sepArt, '--sep-line': '0' } : {}]" role="tooltip" :data-tip-pinned="tipPinned || undefined" :data-tip-game="poe2 ? 'poe2' : 'poe1'" :data-tip-gem="frameName.startsWith('gem-') || undefined" :data-tip-frame="frameName">
+      <img v-if="poe2 && lookup?.model.skillArt" :src="lookup.model.skillArt" alt="" :class="$style.skillArt" data-tip-art>
       <button v-if="tipPinned" type="button" :class="$style.close" title="Close" aria-label="Close" data-tip-close @click="closeTip">×</button>
       <header :class="[$style.head, { [$style.double]: lines.length > 1, [$style.art]: headArt, [$style.gemHead]: poe2 && !!lookup?.model.icon && frameName.startsWith('gem-') }]" :style="headArt">
         <img v-for="(src, i) in influenceArt" :key="i" :src="src" alt="" :class="[$style.influence, i ? $style.right : $style.left]">
@@ -205,7 +206,7 @@
       </template>
       <!-- Alt pins it, as the game's Alt "Inspect": then its keywords open and its tabs click. -->
       <footer v-if="hasKeywords || tipPinned || lookup?.model.tabs" :class="$style.keyLine" data-tip="pin-hint">
-        <WKbd keys="Alt" /><span>{{ tipPinned ? 'Let go' : 'Inspect' }}</span>
+        <WKbd keys="Alt" /><span>{{ tipPinned ? 'Let go to close' : 'Hold to Inspect' }}</span>
       </footer>
       <!-- The right-click menu, until it's been used (shared/hints.ts). -->
       <footer v-if="menuHint.show.value" :class="$style.keyLine" data-tip="menu-hint">
@@ -236,11 +237,11 @@ import WPrice from '../WPrice.vue'
 import { agoPhrase, bulkPerDivine, formatAmount } from '../format'
 import { exaltChaos } from '../small-unit'
 import WSpark from '../WSpark.vue'
-import { closeTip, hideTipOnScroll, pinTip, tip, tipPinned } from './tooltip'
+import { altHeld, closeTip, hideTip, hideTipOnScroll, pinTip, tip, tipPinned } from './tooltip'
 import KwText from './KwText.vue'
 import KeywordTips from './KeywordTips.vue'
 import { keywords, loadKeywords } from './keywords'
-import { closeKeywords, keywordStack } from './keyword-stack'
+import { closeUnheld, keywordStack } from './keyword-stack'
 import TipSections from './TipSections.vue'
 import { SUPPORT_SOCKET_ART, headerArt, separatorArt } from './tip-art'
 import { isPoe2Data } from '@/assets/data'
@@ -548,7 +549,8 @@ const pos = computed(() => {
 // away from under it.
 const wm = inject<WidgetManager | undefined>('wm', undefined)
 watch(() => wm?.active.value, closeTip)
-watch(tipPinned, (on) => { if (!on) closeKeywords() })
+// Let go: the keyword tooltips go too, but for those Alt+click kept.
+watch(tipPinned, (on) => { if (!on) closeUnheld() })
 
 // Its lines name a keyword: the key line says Alt opens them.
 const hasKeywords = computed(() => {
@@ -565,15 +567,14 @@ const hasKeywords = computed(() => {
   return false
 })
 
-// Alt pins; Alt again lets go when it's released, unless the pointer
-// Alt+clicked in between (that keeps a keyword's tooltip, KeywordTips.vue);
-// Esc lets go.
-let unpinOnRelease = false
+// Held Alt inspects, as in the game: the tooltip pins while it's down and goes
+// when it's let go (the hover tooltip stays if the pointer is still on its
+// row). Esc lets go too.
 function onKey (e: KeyboardEvent) {
-  if (e.key === 'Alt' && !e.repeat && tip.value && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
+  if (e.key === 'Alt' && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
     e.preventDefault()
-    if (tipPinned.value) unpinOnRelease = true
-    else pinTip(true)
+    altHeld.value = true
+    if (!e.repeat && tip.value && !tipPinned.value) pinTip(true)
   } else if (e.key === 'Escape' && tipPinned.value) {
     e.preventDefault()
     e.stopPropagation()
@@ -582,12 +583,20 @@ function onKey (e: KeyboardEvent) {
 }
 function onKeyUp (e: KeyboardEvent) {
   if (e.key !== 'Alt') return
-  if (unpinOnRelease && tipPinned.value) pinTip(false)
-  unpinOnRelease = false
+  altHeld.value = false
+  if (!tipPinned.value) return
+  pinTip(false)
+  const t = tip.value
+  const p = pointer.value
+  const onRow = t && p && p.x >= t.anchor.left && p.x <= t.anchor.right && p.y >= t.anchor.top && p.y <= t.anchor.bottom
+  if (!onRow) hideTip()
+}
+function onBlurAll () {
+  altHeld.value = false
+  closeTip()
 }
 // A press outside it and its keyword tooltips lets a pinned one go.
 function onPress (e: MouseEvent) {
-  if (e.altKey) unpinOnRelease = false
   if (!tipPinned.value) return
   const t = e.target as Element | null
   if (t?.closest?.('[data-tip-pinned], [data-keyword-tip]')) return
@@ -601,7 +610,7 @@ onMounted(() => {
   window.addEventListener('mouseover', onPointer, true)
   // A drag sends no mouse events, so the tooltip would freeze over the targets.
   window.addEventListener('dragstart', closeTip, true)
-  window.addEventListener('blur', closeTip)
+  window.addEventListener('blur', onBlurAll)
   window.addEventListener('scroll', hideTipOnScroll, true)
 })
 onUnmounted(() => {
@@ -611,7 +620,7 @@ onUnmounted(() => {
   window.removeEventListener('mousemove', onPointer, true)
   window.removeEventListener('mouseover', onPointer, true)
   window.removeEventListener('dragstart', closeTip, true)
-  window.removeEventListener('blur', closeTip)
+  window.removeEventListener('blur', onBlurAll)
   window.removeEventListener('scroll', hideTipOnScroll, true)
   sized.disconnect()
   closeTip()
@@ -698,6 +707,9 @@ onUnmounted(() => {
 }
 .art.double { min-height: 54px; padding: 2px 46px; }
 .sub { color: var(--tt-sub, inherit); font-size: var(--w-fs-lg); }
+/* A PoE 2 skill's picture, as the game's skill tooltip: top right, behind the
+ * text, fading out to the left (the fade is in the art). */
+.skillArt { position: absolute; top: 0; right: 0; z-index: -1; width: 72%; height: auto; opacity: .6; pointer-events: none; }
 /* A PoE 2 gem's icon, over the header's left end as the game draws it. */
 .headIcon { position: absolute; left: 6px; top: 50%; width: 40px; height: 40px; transform: translateY(-50%); object-fit: contain; }
 /* A PoE 2 gem, as the game's skill tooltip: its icon framed on the left, the
