@@ -571,7 +571,7 @@ function upgradeConfig (_config: Config): Config {
       [MEGALO_TYPE, initMegaloWidget],
       [FORBIDDEN_TYPE, initForbiddenWidget],
       [SCRYING_TYPE, initScryingWidget, 'scrying', 'boss-runs'],
-      [WATCHERS_EYE_TYPE, initWatchersEyeWidget, 'watchers-eye', 'forbidden'],
+      [WATCHERS_EYE_TYPE, initWatchersEyeWidget, 'watchers-eye', 'megalo'],
       [CRAFT_TYPE, initCraftWidget]
     ]
     for (const [type, init, module, follows, always] of singles) {
@@ -669,6 +669,13 @@ function upgradeConfig (_config: Config): Config {
   // A config with no woke block (APT's own) has never had a Map scan window.
   if (modules.woke && (modules.woke.version ?? 0) < 4) {
     foldMapScan(config as unknown as Parameters<typeof foldMapScan>[0])
+  }
+  // woke: the Forbidden pair finder is the Jewel searcher's Forbidden tab now
+  // (the Megalomaniac searcher grew tabs). Someone who had the Megalomaniac
+  // searcher off but the Forbidden finder on keeps the finder: the Jewel
+  // searcher comes on, once.
+  if (modules.woke && (modules.woke.version ?? 0) < 5 && modules.woke.off.includes('megalo') && !modules.woke.off.includes('forbidden')) {
+    modules.woke.off = modules.woke.off.filter(id => id !== 'megalo')
   }
   // woke: each tool has one name now.
   renameOldDefaultTitles(config.widgets as Array<{ wmType: string, wmTitle?: string }>)
