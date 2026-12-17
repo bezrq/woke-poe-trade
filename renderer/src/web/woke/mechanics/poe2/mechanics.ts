@@ -29,12 +29,12 @@ export const POE2_MECHANICS: Mechanic[] = [
     short: 'CNQ',
     icon: 'fas fa-chess-rook',
     groups: [
-      { label: 'Forgemark metals, hides and gold', match: /^(Crimson|Sanguine|Sovereign) Iron$|^Crimson (Copper|Leather|Silver)$|^(Scarlet|Incurable|Undying) Hide$|^(Vermilion|Auric|Eternal) Gold$|^Raw Bloodstone$/, limit: 16 },
+      { label: 'Forgemark metals, hides and gold', match: /^(Crimson|Sanguine|Sovereign) Iron$|^Sanguar (Resin|Thread|Oil)$|^(Scarlet|Incurable|Undying) Hide$|^(Vermilion|Auric|Eternal) Gold$|^Raw Bloodstone$/, limit: 16 },
       { label: 'Bloodvials', match: /^Bloodvial of / },
       { label: 'Castles', match: /^Mark of Silas$/ }
     ],
     tips: [
-      'Forgemarks swap a modifier you pick; Crimson Copper, Leather and Silver mark one whose tier the Reforging Bench can then raise.',
+      'Forgemarks swap a modifier you pick; Sanguar Resin, Thread and Oil mark one whose tier the Reforging Bench can then raise.',
       'A Mark of Silas puts a Bloodmoon on a castle, draining its garrison power over time.'
     ],
     zone: /^Conquerors_/,
