@@ -1,0 +1,430 @@
+<template>
+  <Widget :config="config" move-handles="corners" :inline-edit="false">
+    <DockItem :menu="dockMenu" id="runeshape-scan" title="Runeshape scan" :show="running || paused || !!message || carriedRunes.length > 0"
+      :game-click="running ? undefined : startFromIcon"
+      :led="message ? 'error' : paused ? 'warn' : running ? 'on' : null"
+      :wm-id="config.wmId" card-width="18rem">
+      <template #card>
+        <div v-if="message" class="w-warn text-xs px-3 pt-2">{{ message }}</div>
+        <div v-else-if="paused" class="w-dim text-xs px-3 pt-2">Paused while another scan runs. It resumes when that stops.</div>
+        <div v-else-if="!running" class="w-dim text-xs px-3 pt-2">
+          Off. Start it with<template v-if="config.hotkey"> <WKbd :keys="config.hotkey" /> or</template> a click on the icon.
+        </div>
+        <div v-else class="w-dim text-xs px-3 pt-2">Open the Runeshape Combinations panel, or hover a charted island.</div>
+        <div :class="$style.carriedHead">
+          <span class="flex-1">Carried this run</span>
+          <button v-if="carriedRunes.length" type="button" class="w-icon-btn" title="Reset run: forget the carried runes. You can undo." @click="resetRun('icon')"><i class="fas fa-redo" /></button>
+        </div>
+        <div v-if="carriedRunes.length" :class="$style.carried">
+          <span v-for="r in carriedRunes" :key="r.id" :class="$style.rune" :title="r.title" data-no-item-tip="A Runeshape glyph, not an item: its effect shows on hover">
+            <img v-if="r.icon" :src="r.icon" alt="">{{ r.name }}
+          </span>
+        </div>
+        <div v-else class="w-faint text-xs px-3 pb-2">None yet.<template v-if="config.carryHotkey"> Hover a gilded rune and press <WKbd :keys="config.carryHotkey" />.</template></div>
+      </template>
+    </DockItem>
+    <WPanel ref="panel" :title="config.wmTitle || 'Runeshape scan'" icon="runeshape" width="19rem">
+      <template #actions>
+        <span :class="[$style.led, { [$style.on]: running }]" />
+        <WButton size="sm" :variant="running ? 'default' : 'primary'" @click="toggle">{{ running ? 'Stop' : 'Start' }}</WButton>
+      </template>
+      <div v-if="message" class="w-warn text-xs px-3 pt-2">{{ message }}</div>
+      <div v-else-if="setupProblem" class="w-warn text-xs px-3 pt-2"><i class="fas fa-exclamation-triangle" /> {{ setupProblem }}</div>
+      <div :class="$style.carriedHead">
+        <span class="flex-1">Carried this run</span>
+        <WButton v-if="carriedRunes.length" size="sm" title="Forget the carried runes. You can undo." @click="resetRun()">Reset run</WButton>
+      </div>
+      <div v-if="carriedRunes.length" :class="$style.carried">
+        <button v-for="r in carriedRunes" :key="r.id" type="button" :class="$style.rune" :title="`${r.title}\nClick: not carried after all`"
+          data-no-item-tip="A Runeshape glyph, not an item: its effect shows on hover" @click="toggleCarried(r.id)">
+          <img v-if="r.icon" :src="r.icon" alt="">{{ r.name }}
+        </button>
+      </div>
+      <div v-if="unnamed.length" :class="$style.carriedHead"><span class="flex-1">Name these once (the reward beside them can't be read)</span></div>
+      <div v-for="u in unnamed" :key="u.carryId" :class="$style.nameRow" data-testid="runeshape-unnamed">
+        <span class="flex-1 w-trunc w-dim">{{ u.where }}</span>
+        <select class="rounded w-input px-1" :value="''" data-no-item-tip="Runeshape glyph names, not items" @change="nameGlyph(u, ($event.target as HTMLSelectElement).value)">
+          <option value="" disabled>Which rune?</option>
+          <option v-for="r in RUNES_BY_NAME" :key="r.id" :value="r.id">{{ r.name }}</option>
+        </select>
+      </div>
+      <WEmpty v-if="!carriedRunes.length && !unnamed.length" :art="{ mechanic: 'runeshape' }">
+        <template v-if="running">Open the Combinations panel: gilded runes get marked. Press <WKbd v-if="config.carryHotkey" :keys="config.carryHotkey" /> over one you took.</template>
+        <template v-else-if="config.hotkey">Press <WKbd :keys="config.hotkey" /> in game to start scanning.</template>
+        <template v-else>Start scanning, then open the Combinations panel or hover a charted island.</template>
+      </WEmpty>
+    </WPanel>
+    <Teleport to="body">
+      <div v-if="running && combos" :class="$style.layer" data-testid="runeshape-marks">
+        <template v-for="(row, ri) in combos" :key="ri">
+          <div v-for="(k, ki) in row.keys" :key="`${ri}-${ki}`"
+            :class="[$style.mark, $style[k.mark], { [$style.pick]: k.topPick }]" :style="rectStyle(k.rect)"
+            :data-rune="k.runeId ?? 'unknown'" :data-mark="k.mark" :title="runeTitle(k)">
+            <span v-if="k.topPick" :class="$style.star"><i class="fas fa-star" /></span>
+            <span v-else-if="!k.runeId" :class="$style.unknown" title="Not named yet: name it in the Runeshape scan panel">?</span>
+          </div>
+          <div v-if="config.showPrices && row.reward" :class="$style.priceChip" :style="chipStyle(row.textRect)" data-testid="runeshape-price" :data-priced="row.price != null"
+            v-item-tip="{ name: row.reward.name }">
+            <WPrice :chaos="row.price" :divine="divine" :unit="unitOf(row.price)" none="No poe.ninja price for this reward" />
+          </div>
+        </template>
+      </div>
+      <div v-if="running && rumours && config.showRumours" :class="$style.layer" data-testid="runeshape-rumours">
+        <div v-for="(l, i) in rumours.lines" :key="i" :class="$style.rumour" :style="rumourStyle(l.rect)">
+          <template v-if="l.rumour">
+            <span :class="$style.rmap">{{ l.rumour.map }}</span>
+            <span class="w-dim w-trunc">{{ l.rumour.mods }}</span>
+            <span :class="[$style.tier, { [$style.tbest]: l.best }]" :style="{ color: tierColor(l.rumour.rating) }">
+              <i v-if="l.best" class="fas fa-star" :class="$style.rstar" title="Best rumour here" /> {{ l.rumour.rating }}
+            </span>
+          </template>
+          <span v-else class="w-faint">Can't read this one</span>
+        </div>
+      </div>
+      <div v-if="running && mapTip && config.showRumours" :class="$style.layer" data-testid="runeshape-map-tip">
+        <div :class="$style.rumour" :style="mapTipStyle(mapTip.rect)">
+          <span :class="$style.rmap">{{ mapTip.rumour.name }}</span>
+          <span class="w-dim w-trunc">{{ mapTip.rumour.mods }}</span>
+          <span :class="$style.tier" :style="{ color: tierColor(mapTip.rumour.rating) }">{{ mapTip.rumour.rating }}</span>
+        </div>
+      </div>
+    </Teleport>
+  </Widget>
+</template>
+
+<script lang="ts">
+import { widgetRuneshapeScanSpec } from '../widget-specs'
+
+export default { widget: widgetRuneshapeScanSpec }
+</script>
+
+<script setup lang="ts">
+import { computed, inject, onUnmounted, shallowRef } from 'vue'
+import { MainProcess } from '@/web/background/IPC'
+import { usePoeninja } from '@/web/background/Prices'
+import type { WidgetManager } from '@/web/overlay/interfaces'
+import Widget from '@/web/overlay/Widget.vue'
+import { WPanel, WButton, WEmpty, WKbd, WPrice, toast, vItemTip } from '../ui'
+import { hostRequest } from '../shared/host'
+import DockItem from '../dock/DockItem.vue'
+import type { DockMenuAction } from '../dock/dock'
+import { dockIconEl, hideWhilePlaying } from '../dock/dock'
+import { matchRumourMap, rateRumourLines } from './rumours'
+import type { Rumour } from './rumours'
+import { RUNES, rewardOf, runeById, runeFromTooltip, runeIconUrl, scoreRows } from './runes'
+import type { ScannedRow, ScoredKey, ScoredRow } from './runes'
+import { initRuneshapeScanWidget, normalizeRuneshapeScanWidget, parseRuneshapeHotkeyTarget } from './widget'
+import type { RuneshapeScanWidget } from './widget'
+
+const props = defineProps<{ config: RuneshapeScanWidget }>()
+const wm = inject<WidgetManager>('wm')!
+
+if (props.config.wmFlags[0] === 'uninitialized') {
+  initRuneshapeScanWidget(props.config)
+  wm.show(props.config.wmId)
+}
+normalizeRuneshapeScanWidget(props.config)
+hideWhilePlaying(props.config)
+
+type Frac = { x: number, y: number, width: number, height: number }
+type Panel =
+  | { kind: 'combos', rows: ScannedRow[] }
+  | { kind: 'rumours', body: Frac, lines: Array<{ text: string, rect: Frac }> }
+  | { kind: 'map', title: string, rect: Frac }
+
+const running = shallowRef(false)
+const paused = shallowRef(false)
+const message = shallowRef<string | null>(null)
+const panelRead = shallowRef<Panel | null>(null)
+
+const ninja = usePoeninja()
+ninja.queuePricesFetch()
+const divine = computed(() => ninja.xchgRate.value ?? null)
+// A reward of whole divines in divines: WPrice rounds the price before it
+// compares it with a divine, so "1x Divine Orb" read "404 ex".
+const unitOf = (chaos: number | null) => chaos != null && divine.value && chaos >= divine.value * 0.995 ? 'div' : 'auto'
+// Reads the prices' age, so chips follow a new download; none before the first.
+function priceOf (name: string): number | null {
+  if (ninja.updatedAt.value == null) return null
+  if (name === 'Chaos Orb') return 1
+  return ninja.findPriceByQuery({ ns: 'ITEM', name, variant: undefined })?.chaos ?? null
+}
+
+type ComboRow = ScoredRow & { reward: { name: string, quantity: number } | null, price: number | null }
+const combos = computed<ComboRow[] | null>(() => {
+  const p = panelRead.value
+  if (p?.kind !== 'combos') return null
+  return scoreRows(p.rows, { weights: props.config.weights, carried: props.config.carried, glyphs: props.config.glyphs }).map(r => {
+    const reward = rewardOf(r.text)
+    const each = reward ? priceOf(reward.name) : null
+    return { ...r, reward, price: each == null || !reward ? null : each * reward.quantity }
+  })
+})
+
+const rumours = computed(() => {
+  const p = panelRead.value
+  if (p?.kind !== 'rumours') return null
+  const rated = rateRumourLines(p.lines.map(l => l.text))
+  return { body: p.body, lines: p.lines.map((l, i) => ({ rect: l.rect, rumour: rated[i].rumour as Rumour | null, best: rated[i].best })) }
+})
+
+// A charted island's tooltip: the rumour its map came from.
+const mapTip = computed(() => {
+  const p = panelRead.value
+  if (p?.kind !== 'map') return null
+  const rumour = matchRumourMap(p.title)?.rumour ?? null
+  return rumour ? { rect: p.rect, rumour } : null
+})
+
+const TIER_COLORS: Record<string, string> = {
+  'S+': 'rgb(244,128,246)',
+  'S': 'rgb(244,128,246)',
+  'A+': 'rgb(255,236,110)',
+  'A': 'rgb(120,216,120)',
+  'B+': 'rgb(96,176,232)',
+  'B': 'rgb(96,176,232)',
+  'C+': 'rgb(176,176,176)',
+  'C': 'rgb(176,176,176)',
+  'D': 'rgb(214,96,96)'
+}
+const tierColor = (rating: string) => TIER_COLORS[rating.trim().toUpperCase()] ?? 'rgb(176,176,176)'
+
+const pct = (v: number) => `${(v * 100).toFixed(3)}%`
+const rectStyle = (r: Frac) => ({ left: pct(r.x), top: pct(r.y), width: pct(r.width), height: pct(r.height) })
+// Just before the reward's name, centred on its line.
+const chipStyle = (r: Frac) => ({ left: pct(r.x), top: pct(r.y + r.height / 2) })
+// Beside the panel, on the rumour's own line.
+// Left of the panel, ending at its edge (as picked): over the atlas, never
+// past the screen's edge as the panel sits on the right.
+const rumourStyle = (r: Frac) => ({ right: pct(1 - (rumours.value?.body.x ?? 0) + 0.006), top: pct(r.y + r.height / 2) })
+
+// Above the map's name, centred on it (the tooltip's own header is below).
+const mapTipStyle = (r: Frac) => ({ left: pct(r.x + r.width / 2), top: pct(r.y), transform: 'translate(-50%, calc(-100% - 8px))' })
+
+function runeTitle (k: ScoredKey) {
+  const r = runeById(k.runeId)
+  const name = r ? `${r.name}: ${r.effect}` : 'Unknown rune'
+  const what = k.mark === 'carried' ? 'carried already' : k.topPick ? 'best pick here' : k.mark === 'valuable' ? 'worth carrying' : 'new'
+  return `${name} (${what}, weight ${k.weight})`
+}
+
+// Gilded runes on screen that neither the reward nor a known glyph names.
+const RUNES_BY_NAME = [...RUNES].sort((a, b) => a.name.localeCompare(b.name))
+const unnamed = computed(() => {
+  const seen = new Set<string>()
+  const out: Array<{ carryId: string, hash: string, hue: number, where: string }> = []
+  for (const row of combos.value ?? []) {
+    for (const k of row.keys) {
+      if (k.runeId || seen.has(k.carryId)) continue
+      seen.add(k.carryId)
+      out.push({ carryId: k.carryId, hash: k.hash, hue: k.hue, where: `${(row.reward?.name ?? row.text.trim()) || 'A row'}, rune ${k.cellIndex + 1} of ${k.cellCount}` })
+    }
+  }
+  return out
+})
+
+function nameGlyph (u: { carryId: string, hash: string, hue: number }, runeId: string) {
+  if (!runeById(runeId)) return
+  // Named again: the new name replaces the old one.
+  props.config.glyphs = [...props.config.glyphs.filter(g => g[0] !== u.hash || g[1] !== u.hue), [u.hash, u.hue, runeId]]
+  // Carried while unnamed: carried by its name from now on.
+  if (props.config.carried.includes(u.carryId)) {
+    setCarried([...new Set(props.config.carried.map(id => id === u.carryId ? runeId : id))])
+  }
+}
+
+const carriedRunes = computed(() => props.config.carried.map(id => {
+  const r = runeById(id)
+  return {
+    id,
+    name: r?.name.replace(/ Rune$/, '') ?? 'Unnamed rune',
+    title: r ? `${r.name}: ${r.effect}` : 'A gilded rune the scan couldn\'t name',
+    icon: r ? runeIconUrl(r.id) : null
+  }
+}))
+
+function setCarried (list: string[]) {
+  props.config.carried = list
+}
+
+function toggleCarried (id: string) {
+  const list = props.config.carried
+  setCarried(list.includes(id) ? list.filter(x => x !== id) : [...list, id])
+}
+
+const panel = shallowRef<InstanceType<typeof WPanel> | null>(null)
+function resetRun (from?: 'icon') {
+  const before = props.config.carried
+  if (!before.length) return
+  setCarried([])
+  toast('New run: carried runes cleared', { anchor: from === 'icon' ? dockIconEl('runeshape-scan') : panel.value?.el, dock: from === 'icon', undo: () => { setCarried(before) } })
+}
+
+// The gilded rune at a point (window fractions): on its cell, or just beside it.
+function keyAt (at: { x: number, y: number }): ScoredKey | null {
+  let best: ScoredKey | null = null
+  let bestD = Infinity
+  for (const k of (combos.value ?? []).flatMap(r => r.keys)) {
+    const cx = k.rect.x + k.rect.width / 2
+    const cy = k.rect.y + k.rect.height / 2
+    const d = Math.hypot((at.x - cx) / k.rect.width, (at.y - cy) / k.rect.height)
+    if (d < 0.75 && d < bestD) { best = k; bestD = d }
+  }
+  return best
+}
+
+// The carry key: the gilded rune under the mouse is taken (or not after all).
+// Off the Combinations panel, a socketed rune's tooltip names it instead.
+async function carryUnderMouse () {
+  if (combos.value) {
+    const at = await hostRequest('runeshape-scan-cursor', null).catch(() => null)
+    const k = at ? keyAt(at) : null
+    if (k) { toggleCarried(k.carryId); return }
+  }
+  const tip = await hostRequest('runeshape-scan-tooltip', null).catch(() => null)
+  const rune = tip ? runeFromTooltip(tip.lines) : null
+  if (!rune) {
+    toast('No rune under the mouse: hover a gilded rune or a socketed rune\'s tooltip', { anchor: dockIconEl('runeshape-scan'), dock: true })
+    return
+  }
+  const was = props.config.carried.includes(rune.id)
+  toggleCarried(rune.id)
+  toast(was ? `${rune.name}: not carried` : `${rune.name}: carried this run`, { anchor: dockIconEl('runeshape-scan'), dock: true })
+}
+
+const setupProblem = shallowRef<string | null>(null)
+hostRequest('ocr-check', null)
+  .then(c => { setupProblem.value = c.ok ? null : c.message })
+  .catch(() => {})
+
+const events = MainProcess.onEvent('MAIN->CLIENT::woke-event', ({ topic, data }) => {
+  if (topic !== 'runeshape-scan') return
+  const d = data as { type: string, running?: boolean, paused?: boolean, message?: string, reading?: { data?: Panel }, at?: { x: number, y: number } }
+  if (d.type === 'state') {
+    running.value = Boolean(d.running)
+    paused.value = Boolean(d.paused)
+    message.value = d.message ?? null
+    if (!running.value) panelRead.value = null
+  } else if (d.type === 'clear') {
+    panelRead.value = null
+  } else if (d.type === 'right-click' && d.at) {
+    // A right-click on a gilded rune: taken (or not after all).
+    const k = keyAt(d.at)
+    if (k) toggleCarried(k.carryId)
+  } else if (d.type === 'reading') {
+    panelRead.value = d.reading?.data ?? null
+  }
+})
+
+async function toggle () {
+  message.value = null
+  const stopping = running.value && !paused.value
+  try {
+    if (stopping) {
+      await hostRequest('runeshape-scan-stop', null)
+      running.value = false
+      panelRead.value = null
+    } else {
+      const res = await hostRequest('runeshape-scan-start', null)
+      running.value = res.running
+      if (res.running) wm.show(props.config.wmId)
+    }
+  } catch (err) {
+    message.value = err instanceof Error ? err.message : String(err)
+    wm.show(props.config.wmId)
+  }
+}
+
+function startFromIcon () {
+  if (!running.value) toggle().catch(() => {})
+}
+
+const hotkeys = MainProcess.onEvent('MAIN->CLIENT::widget-action', (e) => {
+  const t = parseRuneshapeHotkeyTarget(e.target)
+  if (t?.id !== props.config.wmId) return
+  if (t.what === 'scan') toggle().catch(() => {})
+  else if (t.what === 'carry') carryUnderMouse().catch(() => {})
+  else resetRun('icon')
+})
+
+hostRequest('runeshape-scan-status', null)
+  .then(s => { running.value = s.running; paused.value = Boolean(s.paused) })
+  .catch(() => {})
+
+onUnmounted(() => {
+  events.abort()
+  hotkeys.abort()
+  // Removed or switched off: nothing else could stop the screenshots.
+  if (running.value) hostRequest('runeshape-scan-stop', null).catch(() => {})
+})
+
+const dockMenu = computed<DockMenuAction[]>(() => [
+  { label: running.value && !paused.value ? 'Stop scanning' : 'Start scanning', icon: running.value && !paused.value ? 'fas fa-stop' : 'fas fa-play', action: () => { toggle().catch(() => {}) } },
+  { label: 'Reset run', icon: 'fas fa-redo', disabled: !props.config.carried.length, action: () => { resetRun('icon') } }
+])
+</script>
+
+<style module>
+.led { width: 8px; height: 8px; border-radius: var(--w-r-sm); background: var(--w-faint); align-self: center; margin-right: 4px; }
+.led.on { background: var(--w-up); }
+.carriedHead { display: flex; align-items: center; gap: 6px; padding: 6px var(--w-pad) 2px; font-size: var(--w-fs-sm); color: var(--w-dim); }
+.carried { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px var(--w-pad) 8px; }
+.rune {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 1px 6px 1px 2px; border-radius: var(--w-r-sm);
+  background: var(--w-panel-2); border: 1px solid var(--w-line-soft);
+  font-size: var(--w-fs-sm); color: var(--w-fg);
+}
+.rune img { width: 18px; height: 18px; }
+
+.layer { position: fixed; inset: 0; pointer-events: none; z-index: 1000; }
+.mark { position: absolute; box-sizing: border-box; border-radius: 2px; }
+/* Carried already: dimmed, with a slash corner to corner (as picked). */
+.mark.carried {
+  background: rgba(5, 4, 4, 0.62) linear-gradient(to top right, transparent 47%, #ff8a7a 48% 52%, transparent 53%);
+  outline: 1px solid #8a3a30;
+}
+/* Worth carrying: a gold glow. */
+.mark.valuable { outline: 2px solid #ffe2a0; box-shadow: 0 0 0 3px rgba(10, 8, 6, 0.85), 0 0 10px 2px rgba(255, 226, 160, 0.55); }
+/* New, normal weight: a thin green line under it. */
+.mark.new::after {
+  content: ''; position: absolute; left: 18%; right: 18%; bottom: -5px; height: 2px;
+  background: #6fd36f; border-radius: 1px; box-shadow: 0 0 2px #000;
+}
+.star {
+  position: absolute; top: -9px; right: -9px; width: 20px; height: 20px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 35% 30%, #a8743a, #5c3a17);
+  border: 1px solid #c99a5b; color: #ffd76a; font-size: var(--w-fs-xs); box-shadow: 0 0 4px #000;
+}
+.priceChip {
+  position: absolute; transform: translate(calc(-100% - 6px), -50%);
+  padding: 0 5px; border-radius: var(--w-r-sm);
+  background: rgba(12, 10, 8, 0.88); border: 1px solid var(--w-line-strong);
+  font-family: var(--w-body); font-size: var(--w-fs-sm); color: var(--w-fg);
+  pointer-events: auto; white-space: nowrap;
+}
+.rumour {
+  position: absolute; transform: translateY(-50%);
+  display: flex; align-items: center; gap: 6px; max-width: 26rem;
+  padding: 2px 3px 2px 7px; border-radius: var(--w-r-md);
+  background: rgba(12, 10, 8, 0.9); border: 1px solid var(--w-line-strong); box-shadow: var(--w-shadow);
+  font-family: var(--w-body); font-size: var(--w-fs-md); color: var(--w-fg); white-space: nowrap;
+}
+/* The game's look, as picked: gold Fontin text, the tier in small caps in its colour. */
+.rumour { font-family: Fontin, Georgia, serif; color: #d9c08a; }
+.tier {
+  flex: none; min-width: 26px; text-align: center; border-radius: 2px; padding: 1px 5px;
+  font-family: FontinSmallCaps, Georgia, serif; background: #0a0806; border: 1px solid #6b5636;
+}
+.tbest { border-color: #a8884f; box-shadow: 0 0 6px rgba(255, 226, 160, 0.45); }
+.rmap { flex: none; color: #e8d3a0; }
+.unknown {
+  position: absolute; top: -8px; right: -8px; width: 16px; height: 16px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(12, 10, 8, 0.9); border: 1px solid var(--w-line-strong); color: var(--w-dim);
+  font-family: var(--w-body); font-size: var(--w-fs-xs); font-weight: 700;
+}
+.nameRow { display: flex; align-items: center; gap: 6px; padding: 2px var(--w-pad); font-size: var(--w-fs-sm); }
+.rstar { color: #ffd76a; flex: none; }
+</style>

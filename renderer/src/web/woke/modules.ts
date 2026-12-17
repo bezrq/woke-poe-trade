@@ -84,6 +84,7 @@ export const MODULES: ModuleDef[] = shallowReactive<ModuleDef[]>([
   { id: 'map-mods', name: 'Map mods', description: 'Danger strip on price check, map regex, and map scan (reads hovered maps on screen)', group: 'mapping', widgetTypes: ['woke-map-mods'], icon: { fa: 'fas fa-map', item: 'Nightmare Map' }, needs: ['hotkeys', 'ocr'], games: ['poe1', 'poe2'] },
   { id: 'session-story', name: 'Session story', description: 'A summary card when you log off, a per map run toast, and your map history', group: 'mapping', widgetTypes: ['woke-session-story'], icon: { fa: 'fas fa-moon', item: NIGHT_ART }, needs: ['log'], games: ['poe1', 'poe2'] },
   { id: 'death-recap', name: 'Death recap', description: 'Where you died, and the mods of maps you checked', group: 'mapping', widgetTypes: ['woke-death-recap'], icon: { fa: 'fas fa-skull', item: 'Portal Scroll' }, needs: ['log'], games: ['poe1', 'poe2'] },
+  { id: 'runeshape-scan', name: 'Runeshape scan', description: 'PoE 2: marks the gilded runes worth carrying and rates Island Rumours', group: 'mapping', widgetTypes: ['woke-runeshape-scan'], icon: { fa: 'fas fa-gem', mechanic: 'runeshape' }, needs: ['ocr', 'hotkeys', 'prices'], games: ['poe2'] },
   { id: 'essence-scan', name: 'Essence scan', description: 'Reads essence monoliths and flags MEDS', group: 'mapping', widgetTypes: ['woke-essence-scan'], icon: { fa: 'fas fa-flask', mechanic: 'essence' }, needs: ['ocr', 'hotkeys', 'prices', 'log'] },
   { id: 'loot-filter', name: 'Loot filter editor', description: 'Your own filter priced daily; Alt+F on a drop opens its rule', group: 'mapping', widgetTypes: ['woke-loot-filter'], icon: { fa: 'fas fa-filter', item: 'Orb of Scouring' }, needs: ['log', 'hotkeys'], games: ['poe1', 'poe2'] },
   { id: 'atlas', name: 'Atlas strategies', description: 'Atlas tree, Threads and regex per strategy', group: 'mapping', widgetTypes: ['woke-atlas-strategies'], icon: { fa: 'fas fa-globe', src: '/images/art/atlas-maps-wheel.png' }, needs: ['network', 'prices'] },
@@ -168,6 +169,8 @@ export interface WokeModulesConfig {
   ownBaseByDefault?: boolean
   // The essence scan widget has been put on the overlay once (Config.ts).
   essenceScanSeeded?: boolean
+  // The same for Runeshape scan.
+  runeshapeScanSeeded?: boolean
   // Icon dock position and switches (dock/dock.ts).
   dock?: DockConfig
   // Price check: dust per chaos and a "disenchant it" verdict for uniques,
@@ -237,15 +240,20 @@ let gameLimited = false
 // switched-off row (All tools listed PoE 1's tools as Off in PoE 2). Opt-in
 // tools not turned on count too, which is right while PoE 2 has none.
 export function isHiddenByGame (wmType: string): boolean {
-  return gameLimited && wmType.startsWith('woke-') && !moduleByWidget.has(wmType)
+  return hiddenTypes.has(wmType) || (gameLimited && wmType.startsWith('woke-') && !moduleByWidget.has(wmType))
 }
 const hiddenByGame: ModuleDef[] = []
-export function limitModules (allowed: (def: ModuleDef) => boolean) {
+// Windows of the tools taken off, by type.
+const hiddenTypes = new Set<string>()
+// `whole`: false in PoE 1, which takes off only its few PoE 2-only tools and
+// leaves opt-in tools as they are.
+export function limitModules (allowed: (def: ModuleDef) => boolean, whole = true) {
   moduleAllowed = allowed
   allowedIds = new Set(MODULES.filter(allowed).map(m => m.id))
-  gameLimited = true
+  if (whole) gameLimited = true
   for (const m of MODULES.filter(m => !allowed(m))) {
     if (!m.optIn) hiddenByGame.push(m)
+    for (const t of m.widgetTypes) hiddenTypes.add(t)
     removeModule(m.id)
   }
 }
