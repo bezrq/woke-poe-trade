@@ -1080,7 +1080,8 @@
   "stat-header.spec.ts": [
    "renderer/src/parser/",
    "renderer/src/web/item-check/",
-   "renderer/src/web/price-check/"
+   "renderer/src/web/price-check/",
+   "renderer/src/web/woke/price-insight/"
   ],
   "tab-rail.spec.ts": [
    "main/src/woke/loot-filter.ts",
