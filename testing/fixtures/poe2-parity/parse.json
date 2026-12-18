@@ -5080,6 +5080,296 @@
    }
   ]
  },
+ "RareAmuletInstilled.txt": {
+  "item": {
+   "namespace": "ITEM",
+   "name": "Gold Amulet",
+   "refName": "Gold Amulet",
+   "tradeTag": null
+  },
+  "category": "Amulet",
+  "rarity": "Rare",
+  "itemLevel": 82,
+  "mapTier": null,
+  "mods": [
+   {
+    "ref": "Allocates #",
+    "type": "enchant",
+    "trade": {
+     "explicit": [
+      "explicit.stat_2954116742"
+     ],
+     "fractured": [
+      "fractured.stat_2954116742"
+     ],
+     "crafted": [
+      "crafted.stat_2954116742"
+     ],
+     "enchant": [
+      "enchant.stat_2954116742"
+     ]
+    },
+    "values": [
+     94
+    ]
+   },
+   {
+    "ref": "#% increased Rarity of Items found",
+    "type": "implicit",
+    "trade": {
+     "explicit": [
+      "explicit.stat_3917489142",
+      "explicit.stat_2306002879"
+     ],
+     "implicit": [
+      "implicit.stat_3917489142"
+     ],
+     "fractured": [
+      "fractured.stat_3917489142"
+     ],
+     "enchant": [
+      "enchant.stat_3917489142",
+      "enchant.stat_2306002879"
+     ],
+     "rune": [
+      "rune.stat_3917489142"
+     ],
+     "desecrated": [
+      "desecrated.stat_3917489142"
+     ],
+     "crafted": [
+      "crafted.stat_3917489142"
+     ]
+    },
+    "values": [
+     16
+    ]
+   },
+   {
+    "ref": "# to maximum Life",
+    "type": "explicit",
+    "trade": {
+     "explicit": [
+      "explicit.stat_3299347043"
+     ],
+     "implicit": [
+      "implicit.stat_3299347043"
+     ],
+     "fractured": [
+      "fractured.stat_3299347043"
+     ],
+     "enchant": [
+      "enchant.stat_3299347043"
+     ],
+     "rune": [
+      "rune.stat_3299347043"
+     ],
+     "desecrated": [
+      "desecrated.stat_3299347043"
+     ],
+     "crafted": [
+      "crafted.stat_3299347043"
+     ]
+    },
+    "values": [
+     74
+    ]
+   },
+   {
+    "ref": "#% to Fire Resistance",
+    "type": "explicit",
+    "trade": {
+     "explicit": [
+      "explicit.stat_3372524247"
+     ],
+     "implicit": [
+      "implicit.stat_3372524247"
+     ],
+     "fractured": [
+      "fractured.stat_3372524247"
+     ],
+     "enchant": [
+      "enchant.stat_3372524247"
+     ],
+     "rune": [
+      "rune.stat_3372524247"
+     ],
+     "desecrated": [
+      "desecrated.stat_3372524247"
+     ],
+     "crafted": [
+      "crafted.stat_3372524247"
+     ]
+    },
+    "values": [
+     31
+    ]
+   }
+  ],
+  "unknown": [],
+  "searches": [
+   {
+    "query": {
+     "status": {
+      "option": "securable"
+     },
+     "stats": [
+      {
+       "type": "and",
+       "filters": [
+        {
+         "id": "pseudo.pseudo_total_elemental_resistance",
+         "value": {
+          "min": 31
+         },
+         "disabled": false
+        },
+        {
+         "id": "pseudo.pseudo_total_fire_resistance",
+         "value": {
+          "min": 31
+         },
+         "disabled": false
+        },
+        {
+         "id": "pseudo.pseudo_total_life",
+         "value": {
+          "min": 70
+         },
+         "disabled": false
+        },
+        {
+         "id": "enchant.stat_2954116742",
+         "value": {
+          "option": 94
+         },
+         "disabled": false
+        },
+        {
+         "id": "implicit.stat_3917489142",
+         "value": {
+          "min": 14
+         },
+         "disabled": false
+        }
+       ]
+      },
+      {
+       "type": "and",
+       "disabled": false,
+       "filters": [
+        {
+         "id": "pseudo.pseudo_number_of_empty_prefix_mods",
+         "value": {
+          "min": 1
+         },
+         "disabled": false
+        }
+       ]
+      },
+      {
+       "type": "and",
+       "disabled": false,
+       "filters": [
+        {
+         "id": "pseudo.pseudo_number_of_empty_suffix_mods",
+         "value": {
+          "min": 1
+         },
+         "disabled": false
+        }
+       ]
+      }
+     ],
+     "filters": {
+      "type_filters": {
+       "filters": {
+        "rarity": {
+         "option": "nonunique"
+        },
+        "category": {
+         "option": "accessory.amulet"
+        }
+       }
+      },
+      "misc_filters": {
+       "filters": {
+        "corrupted": {
+         "option": "false"
+        },
+        "fractured_item": {
+         "option": "false"
+        },
+        "mirrored": {
+         "option": "false"
+        }
+       }
+      }
+     }
+    },
+    "sort": {
+     "price": "asc"
+    }
+   },
+   {
+    "query": {
+     "status": {
+      "option": "securable"
+     },
+     "stats": [
+      {
+       "type": "and",
+       "filters": [
+        {
+         "id": "enchant.stat_2954116742",
+         "value": {
+          "option": 94
+         },
+         "disabled": false
+        },
+        {
+         "id": "implicit.stat_3917489142",
+         "value": {
+          "min": 15
+         },
+         "disabled": false
+        }
+       ]
+      }
+     ],
+     "filters": {
+      "type_filters": {
+       "filters": {
+        "rarity": {
+         "option": "nonunique"
+        },
+        "ilvl": {
+         "min": 82
+        }
+       }
+      },
+      "misc_filters": {
+       "filters": {
+        "corrupted": {
+         "option": "false"
+        },
+        "fractured_item": {
+         "option": "false"
+        },
+        "mirrored": {
+         "option": "false"
+        }
+       }
+      }
+     },
+     "type": "Gold Amulet"
+    },
+    "sort": {
+     "price": "asc"
+    }
+   }
+  ]
+ },
  "RareBuckler.txt": {
   "item": {
    "namespace": "ITEM",
