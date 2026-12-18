@@ -21,7 +21,11 @@ test("PoE 2: the Pale Sovereign tab ticks Affinities by tier and searches one pe
 
   const pale = win.locator('[data-qa="pale"]')
   await expect(pale.locator('[data-qa="pale-tag-Attack"]')).toBeVisible(SLOW)
-  await expect(pale.getByText('Pick a tag to see its Affinities.')).toBeVisible()
+  await expect(pale.getByText('Pick a tag or search to see Affinities.')).toBeVisible()
+  // The search box finds Affinities whatever tags are picked.
+  await pale.locator('[data-qa="pale-search-box"] input').fill('ambush')
+  await expect(pale.locator('[data-qa="pale-row"]', { has: overlay.page.getByText('Skulking', { exact: true }) })).toBeVisible()
+  await pale.locator('[data-qa="pale-search-box"] input').fill('')
   await pale.locator('[data-qa="pale-tag-Attack"]').click()
   await pale.locator('[data-qa="pale-tag-Physical"]').click()
   const groups = pale.locator('[data-qa="pale-group"]')
@@ -90,7 +94,8 @@ test('PoE 2: Rare jewels lights a tag, ticks Want and Must with a Min and a weig
   await routePoe2(overlay)
   const opened = await catchOpens(overlay)
   await overlay.page.setViewportSize({ width: 1920, height: 1080 })
-  await overlay.boot({ game: 'poe2', patch: poe2League, overlayActive: true, widgets: [{ wmType: 'woke-megalo', wmWants: 'show' }] })
+  // A Trade searches window, set up and hidden (a new one shows itself over the tabs): the bookmark saves into it.
+  await overlay.boot({ game: 'poe2', patch: poe2League, overlayActive: true, widgets: [{ wmType: 'woke-megalo', wmWants: 'show' }, { wmType: 'woke-trade-searches', wmWants: 'hide', wmFlags: ['invisible-on-blur'], wmTitle: 'Trade searches', anchor: { pos: 'tl', x: 10, y: 12 }, enableHotkeys: false, entries: [] }] })
   const win = overlay.page.locator('[data-w-panel]').filter({ has: overlay.page.getByRole('tab', { name: 'Megalomaniac' }) })
   await win.getByRole('tablist').getByRole('tab', { name: 'Rare jewels' }).click()
   const rare = win.locator('[data-qa="rare"]')
@@ -112,6 +117,15 @@ test('PoE 2: Rare jewels lights a tag, ticks Want and Must with a Min and a weig
   await attack.locator('[data-qa="rare-weight"]').press('Tab')
   await expect(attack).toHaveAttribute('data-state', 'want')
   await expect(rare.locator('[data-qa="rare-summary"]')).toContainText('2 ticked')
+  // The rail counts the marked mods, in all and per tag; marked rows sit on top of their side.
+  await expect(rare.locator('[data-qa="rare-marked"]')).toContainText('2 marked')
+  await expect(rare.locator('[data-qa="rare-tag-Critical"] [data-qa="rare-tag-marked"]')).toHaveText('1')
+  await expect(rare.locator('[data-qa="rare-row"][data-state="must"]').first()).toBeVisible()
+  // Rows never move while the mouse is on the list; they pin once it leaves.
+  await rare.locator('[data-qa="rare-marked"]').hover()
+  const states = await rare.locator('[data-qa="rare-row"]').evaluateAll(rows => rows.map(r => r.getAttribute('data-state')))
+  const firstOff = states.indexOf('off')
+  expect(states.slice(firstOff).filter(x => x !== 'off').length <= 1).toBe(true)
 
   await crit.locator('td').nth(2).hover()
   await expect(overlay.page.getByRole('tooltip')).toContainText('Rolls on')
@@ -120,6 +134,28 @@ test('PoE 2: Rare jewels lights a tag, ticks Want and Must with a Min and a weig
   await rare.locator('[data-qa="rare-save-name"]').fill('Crit attack jewels')
   await rare.locator('[data-qa="rare-save"]').click()
   await expect(rare.locator('[data-qa="rare-saved-pick"]')).toHaveValue('Crit attack jewels')
+
+  // Saving to Trade searches keeps the filter in the tab too; a later save can replace it.
+  const saveBox = overlay.page.locator('form').filter({ hasText: 'Folder' })
+  await rare.locator('[data-qa="rare-save-search"] button').click()
+  await saveBox.locator('input').first().fill('Crit jewels v1')
+  await saveBox.getByRole('button', { name: 'Save' }).click()
+  await expect(rare.locator('[data-qa="rare-saved-pick"]')).toHaveValue('Crit jewels v1')
+  await attack.locator('[data-qa="rare-weight"]').fill('3')
+  await attack.locator('[data-qa="rare-weight"]').press('Tab')
+  await rare.locator('[data-qa="rare-save-search"] button').click()
+  const replace = saveBox.locator('[data-qa="save-search-replace"]')
+  const v1 = replace.locator('option', { hasText: 'Crit jewels v1' })
+  await expect(v1).toHaveCount(1)
+  await replace.selectOption({ value: (await v1.getAttribute('value'))! })
+  await expect(saveBox.locator('input').first()).toHaveValue('Crit jewels v1')
+  await expect(saveBox).toContainText('Saving replaces its search.')
+  await saveBox.getByRole('button', { name: 'Save' }).click()
+  await rare.locator('[data-qa="rare-save-search"] button').click()
+  await expect(saveBox.locator('[data-qa="save-search-replace"] option', { hasText: 'Crit jewels v1' })).toHaveCount(1)
+  await saveBox.getByRole('button', { name: 'Cancel' }).click()
+  await attack.locator('[data-qa="rare-weight"]').fill('2')
+  await attack.locator('[data-qa="rare-weight"]').press('Tab')
 
   await rare.locator('[data-qa="rare-search"]').click()
   await expect.poll(opened).toHaveLength(1)
@@ -141,10 +177,23 @@ test('PoE 1: Rare jewels has Crimson, Viridian and Cobalt, and an Abyss pool tha
   const rare = win.locator('[data-qa="rare"]')
   await expect(rare.locator('[data-qa="rare-grid"]')).toBeVisible(SLOW)
   await expect(rare.locator('[data-qa="rare-grid"] thead [data-item-tip]')).toHaveCount(3)
+  // The search looks through every mod, whatever tags are lit.
+  await rare.locator('[data-qa="rare-search-mods"] input').fill('crit multi')
+  await expect(rare.locator('[data-qa="rare-search-note"]')).toContainText('in every tag')
+  await expect(rareRow(rare, /Global Critical Strike Multiplier$/)).toBeVisible()
+  await rare.locator('[data-qa="rare-search-mods"] input').fill('')
   await rare.locator('[data-qa="rare-tag-Caster"]').click()
   await rareRow(rare, /^\(\d+-\d+\)% increased Spell Damage$/).locator('[data-qa="rare-tick"]').click()
   await expect(rare.locator('[data-qa="rare-summary"]')).toContainText('Cobalt Jewel only')
   await overlay.snap('jewel searcher rare jewels poe1')
+
+  // Scrolled to the last mod: the top (pool, search box) and bottom (Search) stay on screen.
+  await rare.locator('[data-qa="rare-tags-clear"]').click()
+  await rare.locator('[data-qa="rare-row"]').last().scrollIntoViewIfNeeded()
+  await expect(rare.locator('[data-qa="rare-search"]')).toBeInViewport()
+  await expect(rare.locator('[data-qa="rare-search-mods"]')).toBeInViewport()
+  await expect(rare.locator('[data-qa="rare-pool"]')).toBeInViewport()
+  await rare.locator('[data-qa="rare-tag-Caster"]').click()
 
   await rare.locator('[data-qa="rare-pool"]').getByRole('button', { name: 'Abyss' }).click()
   await expect(rare.locator('[data-qa="rare-grid"] thead [data-item-tip]')).toHaveCount(4)

@@ -17,8 +17,10 @@
       </div>
     </section>
 
+    <WSearchField v-if="list.length" v-model="query" things="Affinities" placeholder="Search Affinities: name or line, e.g. ambush, crit" data-qa="pale-search-box" @keydown.stop />
     <div v-if="!list.length" :class="$style.dim">{{ loadNote }}</div>
-    <div v-else-if="!groups.length" :class="$style.dim">Pick a tag to see its Affinities.</div>
+    <div v-else-if="query.trim() && !groups.length" :class="$style.dim">No Affinity has those words.</div>
+    <div v-else-if="!groups.length" :class="$style.dim">Pick a tag or search to see Affinities.</div>
 
     <!-- One row per name, with its tiers -->
     <section v-for="g in groups" :key="g.tag" :class="$style.sec" data-qa="pale-group">
@@ -49,7 +51,8 @@
       </template>
     </section>
 
-    <!-- The search -->
+    <!-- The search: pinned to the window's bottom -->
+    <div :class="$style.pinBottom">
     <div :class="$style.foot" data-qa="pale-foot">
       <WSegmented v-model="config.pale.mode" :options="MODES" data-qa="pale-mode" />
       <template v-if="config.pale.mode === 'any'">
@@ -64,6 +67,7 @@
       <WButton size="sm" variant="primary" data-qa="pale-search" :disabled="!picked.length" @click="search">Search</WButton>
     </div>
     <div :class="$style.dim" data-qa="pale-summary">{{ summary }}</div>
+    </div>
   </div>
 </template>
 
@@ -75,11 +79,12 @@ import { STAT_BY_REF_V2 } from '@/assets/data'
 import { useLeagues } from '@/web/background/Leagues'
 import { getTradeEndpoint } from '@/web/price-check/trade/common'
 import { WButton, WChip, WInfo, WSegmented, toast } from '../../ui'
+import WSearchField from '../../ui/WSearchField.vue'
 import { vModTip } from '../../ui/tooltip/mod-line-tip'
 import type { ModLine } from '../../ui/tooltip/mod-line-tip'
 import { priceCheckTradeStatus } from '../../shared/trade-status'
 import { dataFileUrl, onSharedDataChange } from '../../app/live-data'
-import { PALE_NAME, TAG_ORDER, TIERS, TIER_LETTER, affinityRef, groupByTag, paleQuery, paleSummary, parseKey, pickKey, tagCounts, unlockSteps } from './affinities'
+import { PALE_NAME, TAG_ORDER, TIERS, TIER_LETTER, affinityRef, groupByTag, paleQuery, paleSummary, parseKey, pickKey, searchAffinities, tagCounts, unlockSteps } from './affinities'
 import type { Affinity, AffinityFile, NameRow, PalePick, Tier } from './affinities'
 import type { MegaloWidget } from '../widget'
 
@@ -113,7 +118,13 @@ function toggleTag (tag: string) {
   const tags = config.pale.tags
   config.pale.tags = tags.includes(tag) ? tags.filter(t => t !== tag) : [...tags, tag]
 }
-const groups = computed(() => groupByTag(list.value, config.pale.tags))
+// The search looks through every Affinity, whatever tags are picked.
+const query = shallowRef('')
+const groups = computed(() => {
+  if (!query.value.trim()) return groupByTag(list.value, config.pale.tags)
+  const hit = searchAffinities(list.value, query.value)
+  return groupByTag(hit.list, hit.tags)
+})
 
 // ---- ticks ----
 const pickSet = computed(() => new Set(config.pale.picks))
@@ -209,6 +220,7 @@ async function search () {
 .box:hover, .box:focus-visible { color: var(--w-fg); border-color: var(--w-frame-hi, var(--w-accent)); outline: none; }
 .box.boxOn { background: var(--w-gold-hi); border-color: var(--w-gold-hi); color: var(--w-panel-solid-base, #0a0806); }
 .line { flex: 1 1 auto; min-width: 0; color: var(--w-r-magic, #8888ff); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pinBottom { position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding-bottom: 4px; background: var(--w-panel-solid-base, #13110f); }
 .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; border-top: 1px solid var(--w-line); padding-top: 6px; }
 .num {
   width: 4.5em; background: var(--w-well); border: 1px solid var(--w-well-line); color: var(--w-fg);
