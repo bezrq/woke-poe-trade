@@ -1,0 +1,1 @@
+- Expedition Solver (PoE 2): Expedition mode no longer turns off when a click closes a panel after an Alt + Q read. Once you turn Expedition mode on, its icon stays in the row until you dismiss it, and a click on the icon turns it off and on.

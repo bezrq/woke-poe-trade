@@ -171,6 +171,49 @@ test('PoE 2: Alt + Q reads the panel once; a click in the game puts it away', as
   await expect(overlay.widget('woke-runeshape-scan')).toContainText('Start', { timeout: 10_000 })
 })
 
+test('PoE 2: once Expedition mode was on, its icon stays; a click turns it off and on', async ({ overlay }) => {
+  await routePoe2(overlay)
+  await overlay.boot({ game: 'poe2', patch: poe2League, widgets: [WIDGET] })
+  await overlay.showScreen('screens/runeshape-combos-1080p.png')
+  await overlay.moveMouse(1400, 900)
+  const power = overlay.page.locator('[data-testid="runeshape-marks"] [data-rune="power"]')
+  // Never turned on yet: no icon in the row.
+  await expect(overlay.dockIcon('runeshape-scan')).toHaveCount(0)
+  await overlay.pressHotkey('Ctrl + Alt + Q')
+  await expect(power.first()).toBeVisible({ timeout: 20_000 })
+  // A click on the icon: off, and the icon stays.
+  await overlay.restAndClickDockIcon('runeshape-scan')
+  await expect(power).toHaveCount(0, { timeout: 10_000 })
+  await expect(overlay.widget('woke-runeshape-scan')).toContainText('Start', { timeout: 10_000 })
+  await expect(overlay.dockIcon('runeshape-scan')).toBeVisible()
+  // Another: on again, and it keeps watching.
+  await overlay.restAndClickDockIcon('runeshape-scan')
+  await expect(power.first()).toBeVisible({ timeout: 20_000 })
+  await overlay.page.waitForTimeout(4000)
+  await expect(power.first()).toBeVisible()
+  // Off again: main's scanner outlives the page, and the next test starts from off.
+  await overlay.restAndClickDockIcon('runeshape-scan')
+  await expect(power).toHaveCount(0, { timeout: 10_000 })
+})
+
+test('PoE 2: Alt + Q, then Expedition mode: a click in the game no longer stops it', async ({ overlay }) => {
+  await routePoe2(overlay)
+  await overlay.boot({ game: 'poe2', patch: poe2League, widgets: [WIDGET] })
+  await overlay.showScreen('screens/runeshape-combos-1080p.png')
+  await overlay.moveMouse(1400, 900)
+  await overlay.pressHotkey('Alt + Q')
+  const power = overlay.page.locator('[data-testid="runeshape-marks"] [data-rune="power"]')
+  await expect(power.first()).toBeVisible({ timeout: 20_000 })
+  await overlay.pressHotkey('Ctrl + Alt + Q')
+  await expect(overlay.dockIcon('runeshape-scan')).toBeVisible({ timeout: 10_000 })
+  // Closing the panel with a click: still watching.
+  overlay.app.pressMouse(1400, 900, 1)
+  overlay.app.releaseMouse(1)
+  await overlay.page.waitForTimeout(2000)
+  await expect(overlay.widget('woke-runeshape-scan')).toContainText('Stop')
+  await expect(power.first()).toBeVisible()
+})
+
 test('PoE 1: no Expedition Solver, and its key does nothing', async ({ overlay }) => {
   await overlay.boot({ widgets: [WIDGET] })
   await overlay.showScreen('screens/runeshape-combos-1080p.png')
