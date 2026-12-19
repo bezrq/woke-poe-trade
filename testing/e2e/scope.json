@@ -519,6 +519,14 @@
    "renderer/src/web/woke/loot-filter/",
    "renderer/src/web/woke/price-insight/"
   ],
+  "settings-polish.spec.ts": [
+   "renderer/src/web/settings/",
+   "renderer/src/web/woke/settings/",
+   "renderer/src/web/woke/setup/",
+   "renderer/src/web/woke/ui/WSettingRow.vue",
+   "renderer/src/web/woke/ui/SizeSettings.vue",
+   "renderer/src/web/woke/ui/poe-frame.css"
+  ],
   "shell-polish.spec.ts": [
    "renderer/src/web/woke/dock/",
    "renderer/src/web/woke/tab-bar/TabBar.vue",
@@ -1257,7 +1265,7 @@
    "renderer/src/web/woke/ui/item-words.css",
    "renderer/src/web/woke/ui/tooltip/"
   ],
- "tooltip-inspect.spec.ts": [
+  "tooltip-inspect.spec.ts": [
    "renderer/public/data/poe2/gem-levels.json",
    "renderer/public/data/poe2/keywords.json",
    "renderer/public/data/tips/keywords.json",
