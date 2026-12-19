@@ -28,6 +28,7 @@ export type MenuEntry =
 export interface MenuSwitchOption {
   label: string
   icon?: string
+  img?: string // game art (a currency's orb) before the label
   on: boolean
   action: () => void
   title?: string
@@ -69,11 +70,41 @@ function offeredItem (at: unknown): MenuItemHead | undefined {
   return offered.head() ?? undefined
 }
 
+// A right-click on a price (WPrice) adds the price unit switch to whichever
+// menu the same click opens, or opens one with just the switch.
+let priceOffer: { event: Event, entries: () => MenuEntry[] } | null = null
+let lastMenuEvent: unknown = null
+// Not prevented here: the panel's own menu (Widget.vue) still opens and gets the switch.
+export function offerMenuEntries (e: MouseEvent, entries: () => MenuEntry[]) {
+  priceOffer = { event: e, entries }
+  // After every handler on the way up has had the click: no menu opened, so its
+  // own, unless a handler took the right-click for itself (Craft lets go of an orb).
+  setTimeout(() => {
+    if (priceOffer?.event === e && lastMenuEvent !== e && !e.defaultPrevented) openMenu(e, [])
+    if (priceOffer?.event === e) priceOffer = null
+  }, 0)
+}
+// The price unit switch's lines, set at startup (price-unit-menu.ts), so a
+// price (WPrice) needn't load the config to offer it.
+let priceMenu: (() => MenuEntry[]) | null = null
+export function setPriceMenu (fn: () => MenuEntry[]) { priceMenu = fn }
+export function offerPriceMenu (e: MouseEvent) {
+  if (priceMenu) offerMenuEntries(e, priceMenu)
+}
+function offeredEntries (at: unknown, items: MenuEntry[]): MenuEntry[] {
+  if (!priceOffer || priceOffer.event !== at) return items
+  const extra = priceOffer.entries()
+  priceOffer = null
+  return items.length ? [...items, ...extra] : extra
+}
+
 export const menuState = shallowRef<MenuState | null>(null)
 
 // Open at the mouse (or a point). Destructive items go last, after a separator.
 // from: what a point-opened menu belongs to (a follow-up menu from a row's menu).
 export function openMenu (at: MouseEvent | { x: number, y: number, from?: Element | null }, items: MenuEntry[], item?: MenuItemHead) {
+  lastMenuEvent = at
+  items = offeredEntries(at, items)
   const head = item ?? offeredItem(at)
   if (!items.length && !head) return
   const x = 'clientX' in at ? at.clientX : at.x

@@ -12,17 +12,35 @@ export const exaltChaos = shallowRef<number | undefined>(undefined)
  * chaos (an exalt listing, an exchange quote). */
 export const exaltRateRaw = shallowRef<number | undefined>(undefined)
 
-export type SmallUnitPick = 'ex' | 'chaos'
-let pick: SmallUnitPick = 'ex'
+// The unit the player reads prices in (Guy's picks, 2026-12-19): PoE 2
+// Exalted (the default), Chaos or Divines; PoE 1 Chaos (the default) or
+// Divines. Divines shows every price in divines, however small. One pick per
+// game (price-unit.ts keeps it), the same in every window.
+export type PriceUnit = 'ex' | 'chaos' | 'div'
+let pick: PriceUnit = 'ex'
+/** The player's unit as picked. PoE 1 is never 'ex': it has no exalt rate, so 'ex' reads as chaos there. */
+export const priceUnit = shallowRef<PriceUnit>('ex')
+/** A Divine Orb's chaos price, for a price shown in divines with no divine of its own (Prices.ts sets it). */
+export const divineChaos = shallowRef<number | undefined>(undefined)
+export function setDivineRate (rate: number | undefined): void {
+  divineChaos.value = rate && rate > 0 ? rate : undefined
+}
+/** Every price reads in divines: the player picked Divines and a divine rate is known. */
+export function inDivines (divine?: number | null): boolean {
+  return priceUnit.value === 'div' && !!(divine || divineChaos.value)
+}
+
 /** poe.ninja's Exalted Orb price (Prices.ts), or undefined (PoE 1, a league switch). */
 export function setExaltRate (rate: number | undefined): void {
   exaltRateRaw.value = rate
-  exaltChaos.value = pick === 'ex' ? rate : undefined
+  exaltChaos.value = pick !== 'chaos' ? rate : undefined
 }
-/** The player's small unit in PoE 2: exalts (the default) or chaos. */
-export function setSmallUnitPick (p: SmallUnitPick | null | undefined): void {
-  pick = p === 'chaos' ? 'chaos' : 'ex'
-  exaltChaos.value = pick === 'ex' ? exaltRateRaw.value : undefined
+/** The player's unit: exalts (PoE 2's default), chaos or divines. Divines
+ * keeps exalts as PoE 2's small unit, for text that writes its own unit. */
+export function setSmallUnitPick (p: PriceUnit | null | undefined): void {
+  pick = p === 'chaos' || p === 'div' ? p : 'ex'
+  priceUnit.value = pick
+  exaltChaos.value = pick !== 'chaos' ? exaltRateRaw.value : undefined
 }
 
 /** The exalt rate for a price of `name`: none for an Exalted Orb itself, whose price in exalts is always 1. */
