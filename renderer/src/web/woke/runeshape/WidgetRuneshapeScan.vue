@@ -3,24 +3,62 @@
     <DockItem :menu="dockMenu" id="runeshape-scan" title="Expedition Solver" :show="!!config.iconOn || ((running || paused) && !readOnce) || !!message || carriedRunes.length > 0"
       :game-click="modeOnOff"
       :led="message ? 'error' : paused ? 'warn' : running && !readOnce ? 'on' : null"
-      :wm-id="config.wmId" card-width="18rem">
+      :wm-id="config.wmId" card-width="20rem">
       <template #card>
         <div v-if="message" class="w-warn text-xs px-3 pt-2">{{ message }}</div>
         <div v-else-if="paused" class="w-dim text-xs px-3 pt-2">Paused while another scan runs. It resumes when that stops.</div>
-        <div v-else-if="!running" class="w-dim text-xs px-3 pt-2">
-          Off. <template v-if="config.scanHotkey"><WKbd :keys="config.scanHotkey" /> reads the screen now. </template><template v-if="config.hotkey"><WKbd :keys="config.hotkey" /> keeps watching.</template><template v-else>A click on the icon starts it, another stops it.</template>
+        <!-- Guy's pick B: a Passive / Always on switch, three steps with the marks legend under step 2. -->
+        <div :class="$style.watchRow" data-testid="runeshape-card">
+          <div :class="$style.mode" role="group" aria-label="Mode">
+            <button type="button" :class="[$style.modeBtn, { [$style.picked]: !watching }]" :aria-pressed="!watching" data-testid="runeshape-passive"
+              @click="watching && modeOnOff()">Passive</button>
+            <button type="button" :class="[$style.modeBtn, { [$style.picked]: watching, [$style.live]: watching }]" :aria-pressed="watching" data-testid="runeshape-watch"
+              @click="!watching && modeOnOff()"><span v-if="watching" :class="$style.dot" />Always on</button>
+          </div>
+          <span :class="$style.hint">{{ watching
+            ? 'Re-reads the screen whenever a panel below is open. Stops by itself after 30 min out of game.'
+            : paused
+              ? 'Another scan has the screen. Always on takes it over.'
+              : (config.scanHotkey ? `Reads only when you press ${config.scanHotkey}. Always on re-reads by itself; a left-click on the dock icon switches too.` : 'Always on re-reads the screen by itself; a left-click on the dock icon switches too.') }}</span>
         </div>
-        <div v-else class="w-dim text-xs px-3 pt-2">Open the Runeshape Combinations panel, or hover a charted island. A click on the icon stops it.</div>
+        <ol :class="$style.steps">
+          <li><span :class="$style.n">1</span><div>Open the <b>Expedition Combinations</b> panel in game.<template v-if="watching"> Marks appear on their own, no key needed.</template></div></li>
+          <li>
+            <span :class="$style.n">2</span>
+            <div>
+              <template v-if="!watching && config.scanHotkey">Press <WKbd :keys="config.scanHotkey" />: reads the panel once (OCR) and marks each gilded rune. Marks clear at your next click in game.</template>
+              <template v-else-if="!watching">Click Always on: it reads the panel (OCR) and marks each gilded rune.</template>
+              <template v-else>What the marks mean:</template>
+              <div :class="$style.legend" data-testid="runeshape-legend">
+                <span :class="[$style.sw, $style.gold]" /><span>weight above 2: worth carrying</span>
+                <span :class="$style.sw"><i :class="['fas fa-star', $style.lstar]" /></span><span>best pick: top new rune of the best row (only when weights differ)</span>
+                <span :class="[$style.sw, $style.under]" /><span>weight 2 or less</span>
+                <span :class="[$style.sw, $style.slash]" /><span>already in your list below</span>
+                <span :class="$style.sw"><b :class="$style.lq">?</b></span><span>not recognised: name it once in the Expedition Solver window</span>
+                <span v-if="config.showPrices" :class="$style.lprice">price</span><span v-if="config.showPrices">reward price (poe.ninja); green is the highest</span>
+              </div>
+            </div>
+          </li>
+          <li>
+            <span :class="$style.n">3</span>
+            <div>Taking a rune? Hover it, press <template v-if="config.carryHotkey"><WKbd :keys="config.carryHotkey" /> (or right-click it while marked)</template><template v-else>right-click on it while it's marked</template>. Adds it to the list below; again removes it.</div>
+          </li>
+        </ol>
+        <div v-if="!watching && config.scanHotkey && config.showRumours" :class="$style.note"><WKbd :keys="config.scanHotkey" /> also rates <b>Island Rumours</b> (S+ to D) and a charted island's tooltip.</div>
         <div :class="$style.carriedHead">
-          <span class="flex-1">Carried this run</span>
-          <button v-if="carriedRunes.length" type="button" class="w-icon-btn" title="Reset run: forget the carried runes. You can undo." @click="resetRun('icon')"><i class="fas fa-redo" /></button>
+          <span class="flex-1">Taking to the next Remnant</span>
+          <span v-if="carriedRunes.length" :class="$style.count">{{ carriedRunes.length }}</span>
         </div>
         <div v-if="carriedRunes.length" :class="$style.carried">
           <span v-for="r in carriedRunes" :key="r.id" :class="$style.rune" :title="r.title" data-no-item-tip="A Runeshape glyph, not an item: its effect shows on hover">
             <img v-if="r.icon" :src="r.icon" alt="">{{ r.name }}
           </span>
         </div>
-        <div v-else class="w-faint text-xs px-3 pb-2">None yet.<template v-if="config.carryHotkey"> Hover a gilded rune and press <WKbd :keys="config.carryHotkey" />.</template></div>
+        <div v-if="carriedRunes.length" :class="$style.clearRow">
+          <WButton size="sm" variant="ghost" data-testid="runeshape-clear" title="Forget these runes. You can undo." @click="resetRun('icon')"><i class="fas fa-redo" /> Clear list</WButton>
+          <WKbd v-if="config.resetHotkey" :keys="config.resetHotkey" />
+        </div>
+        <div v-else class="w-faint text-xs px-3 pb-2">Empty.</div>
       </template>
     </DockItem>
     <WPanel ref="panel" :title="config.wmTitle || 'Expedition Solver'" icon="runeshape" width="19rem">
@@ -35,8 +73,8 @@
         <WButton size="sm" data-goto-spot="scan-area" data-testid="runeshape-area-open" title="Show where it reads the Combinations panel, and move it" @click="startAreaSetup()">Set scan area</WButton>
       </div>
       <div :class="$style.carriedHead">
-        <span class="flex-1">Carried this run</span>
-        <WButton v-if="carriedRunes.length" size="sm" title="Forget the carried runes. You can undo." @click="resetRun()">Reset run</WButton>
+        <span class="flex-1">Taking to the next Remnant</span>
+        <WButton v-if="carriedRunes.length" size="sm" :title="config.resetHotkey ? `Forget these runes (${config.resetHotkey}). You can undo.` : 'Forget these runes. You can undo.'" @click="resetRun()">Clear list</WButton>
       </div>
       <div v-if="carriedRunes.length" :class="$style.carried">
         <button v-for="r in carriedRunes" :key="r.id" type="button" :class="$style.rune" :title="`${r.title}\nClick: not carried after all`"
@@ -290,11 +328,14 @@ function toggleCarried (id: string) {
 }
 
 const panel = shallowRef<InstanceType<typeof WPanel> | null>(null)
+// Watching (Expedition mode): reads again each time a panel opens, till stopped.
+// Alt + Q's one read isn't watching.
+const watching = computed(() => running.value && !readOnce.value && !paused.value)
 function resetRun (from?: 'icon') {
   const before = props.config.carried
   if (!before.length) return
   setCarried([])
-  toast('New run: carried runes cleared', { anchor: from === 'icon' ? dockIconEl('runeshape-scan') : panel.value?.el, dock: from === 'icon', undo: () => { setCarried(before) } })
+  toast('Taking to the next Remnant: list cleared', { anchor: from === 'icon' ? dockIconEl('runeshape-scan') : panel.value?.el, dock: from === 'icon', undo: () => { setCarried(before) } })
 }
 
 // The gilded rune at a point (window fractions): on its cell, or just beside it.
@@ -326,7 +367,7 @@ async function carryUnderMouse () {
   }
   const was = props.config.carried.includes(rune.id)
   toggleCarried(rune.id)
-  toast(was ? `${rune.name}: not carried` : `${rune.name}: carried this run`, { anchor: dockIconEl('runeshape-scan'), dock: true })
+  toast(was ? `${rune.name}: off the list` : `${rune.name}: taking to the next Remnant`, { anchor: dockIconEl('runeshape-scan'), dock: true })
 }
 
 const setupProblem = shallowRef<string | null>(null)
@@ -405,8 +446,10 @@ async function readNow () {
   await toggle(true)
   // The first reading may be here already (it can beat the start's reply):
   // then the panel is up, and its going away stops the read.
-  if (running.value && !panelRead.value) armReadStop(NOTHING_MS)
-  else readOnce.value = false
+  // Still a one-off read while it runs (main stops it at the next click):
+  // only a read that didn't start is over.
+  if (!running.value) readOnce.value = false
+  else if (!panelRead.value) armReadStop(NOTHING_MS)
 }
 watch(panelRead, (p, was) => {
   if (!readOnce.value) return
@@ -501,7 +544,7 @@ function saveArea (area: Area | null) {
 
 const dockMenu = computed<DockMenuAction[]>(() => [
   { label: running.value && !paused.value ? 'Stop scanning' : 'Start scanning', icon: running.value && !paused.value ? 'fas fa-stop' : 'fas fa-play', action: () => { toggle().catch(() => {}) } },
-  { label: 'Reset run', icon: 'fas fa-redo', disabled: !props.config.carried.length, action: () => { resetRun('icon') } },
+  { label: 'Clear rune list', icon: 'fas fa-redo', disabled: !props.config.carried.length, action: () => { resetRun('icon') } },
   { label: 'Set scan area', icon: 'fas fa-vector-square', action: () => { startAreaSetup().catch(() => {}) } }
 ])
 </script>
@@ -510,6 +553,31 @@ const dockMenu = computed<DockMenuAction[]>(() => [
 .led { width: 8px; height: 8px; border-radius: var(--w-r-sm); background: var(--w-faint); align-self: center; margin-right: 4px; }
 .led.on { background: var(--w-up); }
 .carriedHead { display: flex; align-items: center; gap: 6px; padding: 6px var(--w-pad) 2px; font-size: var(--w-fs-sm); color: var(--w-dim); }
+.watchRow { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 8px var(--w-pad) 2px; }
+.mode { display: inline-flex; border: 1px solid var(--w-frame); border-radius: var(--w-r-sm); overflow: hidden; }
+.modeBtn { padding: 2px 10px; font-size: var(--w-fs-sm); color: var(--w-dim); background: var(--w-well); display: inline-flex; align-items: center; }
+.modeBtn + .modeBtn { border-left: 1px solid var(--w-frame); }
+.modeBtn:hover { color: var(--w-gold-hi); }
+.modeBtn.picked { background: var(--w-head-ground); color: var(--w-gold-hi); box-shadow: inset 0 -2px 0 var(--w-frame-hi); }
+.modeBtn.live { color: var(--w-up); box-shadow: inset 0 -2px 0 var(--w-up); }
+.hint { flex-basis: 100%; min-width: 0; font-size: var(--w-fs-xs); color: var(--w-dim); }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--w-up); margin-right: 5px; vertical-align: 1px; box-shadow: 0 0 5px var(--w-up); }
+.steps { list-style: none; margin: 6px 0 0; padding: 0 var(--w-pad); display: grid; gap: 6px; font-size: var(--w-fs-sm); }
+.steps li { display: grid; grid-template-columns: 18px minmax(0, 1fr); overflow-wrap: anywhere; gap: 6px; align-items: baseline; }
+.steps b { color: var(--w-gold-hi); font-weight: 400; }
+.n { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--w-frame-hi); color: var(--w-gold); font-size: var(--w-fs-xs); display: grid; place-items: center; }
+.legend { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 4px 6px; align-items: center; margin-top: 5px; padding: 5px 7px; background: var(--w-well); border: 1px solid var(--w-line-soft); font-size: var(--w-fs-xs); color: var(--w-dim); line-height: 1.25; }
+.sw { position: relative; justify-self: center; width: 18px; height: 18px; border-radius: 2px; background: var(--w-panel-2); display: grid; place-items: center; }
+.sw.gold { outline: 2px solid #ffe2a0; box-shadow: 0 0 6px 1px rgba(255, 226, 160, 0.55); }
+.sw.under::after { content: ''; position: absolute; left: 15%; right: 15%; bottom: 2px; height: 2px; background: #6fd36f; border-radius: 1px; }
+.sw.slash { background: rgba(5, 4, 4, 0.62) linear-gradient(to top right, transparent 46%, #ff8a7a 47% 53%, transparent 54%); outline: 1px solid #8a3a30; }
+.lstar { position: absolute; top: -7px; right: -7px; width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #a8743a, #5c3a17); border: 1px solid #c99a5b; color: #ffd76a; font-size: var(--w-fs-xs); display: grid; place-items: center; }
+.lq { font-weight: 700; font-size: var(--w-fs-xs); color: var(--w-dim); }
+.lprice { justify-self: center; white-space: nowrap; overflow-wrap: normal; font-family: var(--w-num); font-size: var(--w-fs-xs); font-weight: 600; color: var(--w-up); border: 1.5px solid var(--w-up); border-radius: 2px; padding: 0 2px; }
+.note { margin: 6px var(--w-pad) 0; font-size: var(--w-fs-xs); color: var(--w-dim); }
+.note b { color: var(--w-gold-hi); font-weight: 400; }
+.clearRow { display: flex; align-items: center; gap: 6px; padding: 0 var(--w-pad) 8px; }
+.count { font-family: var(--w-num); font-size: var(--w-fs-xs); font-weight: 600; color: #0a0806; background: var(--w-gold); border-radius: 8px; padding: 0 6px; }
 .carried { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px var(--w-pad) 8px; }
 .rune {
   display: inline-flex; align-items: center; gap: 3px;
