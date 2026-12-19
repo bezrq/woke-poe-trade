@@ -19,7 +19,8 @@ function seed (userData: string, collection: string, league: string, cat: string
   for (const [n, v] of Object.entries(was)) p[`${cat}|${n}`] = v
   const dir = path.join(userData, 'woke-docs', collection)
   fs.mkdirSync(dir, { recursive: true })
-  fs.writeFileSync(path.join(dir, 'step-hold.json'), JSON.stringify({ league, p, s: {}, h: {} }))
+  // PoE 2's are in loot units (u: 1); one saved before, in exalts, is dropped.
+  fs.writeFileSync(path.join(dir, 'step-hold.json'), JSON.stringify({ league, p, s: {}, h: {}, ...(collection.endsWith('poe2') ? { u: 1 } : {}) }))
 }
 
 // Unique bases, far from their price so they wait: under every unique
@@ -265,7 +266,10 @@ test('PoE 1 Prices tab: moves waiting, ticked, applied, undone, snoozed', async 
 })
 
 test('PoE 2 Prices tab: moves waiting, ticked, applied, undone, snoozed', async ({ overlay, fakeApp }) => {
-  seed(fakeApp.opts.userData, 'loot-filter-poe2', POE2_LEAGUE, 'orbs2', { 'Perfect Chaos Orb': 1500, 'Divine Orb': 10, "Gemcutter's Prism": 6, 'Greater Exalted Orb': 90, 'Regal Orb': 5 },
+  // In loot units, a two-hundredth of a divine: the prices once in exalts at
+  // the fixture's 404.3 ex a divine, times 200 / 404.3.
+  const u = (ex: number) => Number((ex * 200 / 404.3).toPrecision(3))
+  seed(fakeApp.opts.userData, 'loot-filter-poe2', POE2_LEAGUE, 'orbs2', { 'Perfect Chaos Orb': u(1500), 'Divine Orb': u(10), "Gemcutter's Prism": u(6), 'Greater Exalted Orb': u(90), 'Regal Orb': u(5) },
     uniqueKeys(['Runemastered Familial Talisman', 'Runeforged Crescent Quarterstaff', 'Runeforged Familial Talisman', 'Crescent Quarterstaff', 'Familial Talisman'], [], 0.001))
   await routePoe2(overlay)
   await overlay.page.setViewportSize({ width: 1920, height: 1080 })
