@@ -394,7 +394,9 @@ export function outcomeOf (item: CraftItem, pool: ModPool, action: CraftAction, 
 }
 
 // PoE 2 essences that swap a mod on a Rare item (the rest upgrade a Magic item to Rare).
-const POE2_SWAP_ESSENCE = /^Perfect |^Essence of (?:Hysteria|Delirium|Horror|Insanity|the Abyss)$/
+// Every alloy swaps: "Removes a random modifier and augments a Rare item with a
+// new guaranteed modifier".
+const POE2_SWAP_ESSENCE = /^Perfect |^Essence of (?:Hysteria|Delirium|Horror|Insanity|the Abyss)$| Alloy$/
 
 /** The (removed, added) pairs a Liquid Emotion can make: the added mod needs
  *  room on its side once the removed one is gone, and no mod of its family left. */
@@ -443,7 +445,8 @@ export function essenceOutcome (item: CraftItem, pool: ModPool, essence: Essence
   if (essence.emotion) return emotionOutcome(o, item, essence)
   if (item.game === 'poe2') {
     // One essence modifier per item (Guy, 17 Dec).
-    if (hasEssenceMod(item, pool)) return refuse(o, 'The item already has an essence modifier: one per item.')
+    // Alloys share the essences' table, so Craft counts them in this rule (open: the game's own rule isn't published).
+    if (hasEssenceMod(item, pool)) return refuse(o, 'The item already has an essence or alloy modifier: one per item.')
     const swap = POE2_SWAP_ESSENCE.test(essence.essence)
     const takes: Rarity = swap ? 'rare' : 'magic'
     if (item.rarity !== takes) return refuse(o, `${essence.essence} takes a ${RARITY_NAME[takes]} item.`)
