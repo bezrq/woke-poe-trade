@@ -11,7 +11,7 @@
         <span :class="[$style.line, kindClass(line)]" :title="line.label">
           <span v-if="corrupt(line)" :class="$style.corrupt" title="Corruption implicit" />
           <img v-if="line.source && !chunk.heading" :src="line.source.icon" alt="" :class="$style.icon">
-          <template v-for="(p, i) in line.parts" :key="i"><span v-if="p.number" class="w-num" :class="$style.number">{{ p.text }}</span><span v-else-if="p.raw" class="w-num" :class="$style.raw" title="Rolled before catalyst quality">{{ p.text }}</span><span v-else-if="p.range" class="w-num" :class="$style.range">{{ p.text }}</span><span v-else><template v-for="(w, j) in elementParts(p.text)" :key="j"><span v-if="w.ele" class="w-ele" :data-ele="w.ele">{{ w.text }}</span><KwText v-else :text="w.text" /></template></span></template>
+          <template v-for="(p, i) in line.parts" :key="i"><span v-if="p.number" class="w-num" :class="$style.number">{{ p.text }}</span><span v-else-if="p.raw" class="w-num" :class="$style.raw" title="Rolled before catalyst quality">{{ p.text }}</span><span v-else-if="p.range" class="w-num" :class="$style.range">{{ p.text }}</span><span v-else><KwText :text="p.text" /></span></template>
           <span v-if="line.clusterSpot" :class="$style.spot"><ClusterSpotTag :spot="line.clusterSpot" /></span>
           <template v-if="line.quality != null">
             <i :class="$style.track" :style="{ '--q': line.quality, '--roll': rollColour(line.quality) }"><i :style="{ width: `${line.quality}%` }" /></i>
@@ -30,7 +30,6 @@
 // stays on the tooltip's middle.
 import { computed, useCssModule } from 'vue'
 import type { ModGroup, ModLine } from '../../price-insight/listing-tip-detail'
-import { elementParts } from '../element-words'
 import KwText from './KwText.vue'
 import EldritchMark from '../../price-insight/EldritchMark.vue'
 import ClusterSpotTag from '../../cluster-type/ClusterSpotTag.vue'
@@ -186,6 +185,4 @@ function rollColour (quality: number) {
 :global(:root[data-woke-art]) .tag:is([data-tier="4"], [data-tier="5"]) { color: #8f897e; }
 :global(:root[data-woke-art]) .tag:is([data-tier="6"], [data-tier="7"]) { color: #6e695f; }
 :global(:root[data-woke-art]) .tag[data-tier="crafted"] { color: var(--w-mod-crafted); box-shadow: inset 0 0 0 1px var(--w-mod-crafted); }
-/* Element words, as in the price check's stat lines (colours in poe-mode.css). */
-:global(:root[data-woke-art]) .line :global(.w-ele) { color: color-mix(in srgb, var(--w-ele) 55%, currentColor); }
 </style>
