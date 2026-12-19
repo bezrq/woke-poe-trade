@@ -53,23 +53,28 @@
         <!-- Side in its colour, tier as a badge (better = brighter); the range shows on hover (Guy, 17 Dec, pick A). -->
         <span :class="$style.tag"><span :style="{ color: m.tagColour }">{{ m.side }}</span><span v-if="m.tier" :class="[$style.tb, $style[tierClass(m.tier)]]" data-craft-tier-badge>{{ m.tier }}</span></span>
         <span :class="$style.lines">
-          <span v-for="(l, j) in m.lines" :key="j" :class="['block', m.rolls[j]?.length && m.mod && !m.anim && $style.withRolls]">
+          <span v-for="(l, j) in m.lines" :key="j" :class="['block', m.rolls[j]?.length && m.mod && $style.withRolls]">
             <CraftText :text="m.rolls[j]?.length ? noRange(draftLine(m, j, l)) : l" />
-            <!-- Each number's place in its range: drag it or scroll over it to set the roll. -->
-            <span v-if="m.rolls[j]?.length && m.mod && !m.anim" :class="[$style.rolls, !rollable && $style.rollsOff]">
-              <input
-                v-for="(v, k) in m.rolls[j]" :key="k"
-                type="range" :class="[$style.roll, shown(m, j, k, v) >= v.hi && $style.max]"
-                :min="v.lo" :max="v.hi" :step="v.step" :value="shown(m, j, k, v)"
-                :style="{ '--fill': `${v.hi === v.lo ? 100 : ((shown(m, j, k, v) - v.lo) / (v.hi - v.lo)) * 100}%` }"
-                :title="`${v.now} of ${v.lo}–${v.hi}: drag or scroll to set it`"
-                :aria-label="`Roll ${v.now} of ${v.lo} to ${v.hi}`"
-                data-craft-roll-bar
-                @click.stop
-                @pointerdown="rollDragStart"
-                @input="draft = { mod: m.mod!, j, k, value: Number(($event.target as HTMLInputElement).value) }"
-                @change="commit(m.mod!, j, k, Number(($event.target as HTMLInputElement).value))"
-                @wheel.prevent="rollWheel(m.mod!, j, k, v, $event)">
+            <!-- Each number's place in its range: drag it or scroll over it to set the roll.
+                 Shown while the row is hovered, with the range's ends beside it (Guy, 19 Dec).
+                 Kept on a row that just changed: a set roll is a step too, and its bar must stay. -->
+            <span v-if="m.rolls[j]?.length && m.mod" :class="[$style.rolls, !rollable && $style.rollsOff, isDraft(m, j) && $style.rollsOn]" data-craft-rolls>
+              <span v-for="(v, k) in m.rolls[j]" :key="k" :class="$style.rollSet">
+                <span :class="$style.rollEnd" data-craft-roll-lo>{{ v.lo }}</span>
+                <input
+                  type="range" :class="[$style.roll, shown(m, j, k, v) >= v.hi && $style.max]"
+                  :min="v.lo" :max="v.hi" :step="v.step" :value="shown(m, j, k, v)"
+                  :style="{ '--fill': `${v.hi === v.lo ? 100 : ((shown(m, j, k, v) - v.lo) / (v.hi - v.lo)) * 100}%` }"
+                  :title="`${v.now} of ${v.lo}–${v.hi}: drag or scroll to set it`"
+                  :aria-label="`Roll ${v.now} of ${v.lo} to ${v.hi}`"
+                  data-craft-roll-bar
+                  @click.stop
+                  @pointerdown="rollDragStart"
+                  @input="draft = { mod: m.mod!, j, k, value: Number(($event.target as HTMLInputElement).value) }"
+                  @change="commit(m.mod!, j, k, Number(($event.target as HTMLInputElement).value))"
+                  @wheel.prevent="rollWheel(m.mod!, j, k, v, $event)">
+                <span :class="$style.rollEnd" data-craft-roll-hi>{{ v.hi }}</span>
+              </span>
             </span>
           </span>
         </span>
@@ -242,10 +247,18 @@ const tierTag = (m: ItemMod) => {
 }
 const tierOf = (m: ItemMod): number => !m.unique && !m.unrevealed && !m.desecrated && m.tier ? m.tier : 0
 
+// The same mod before and after a step. One with no mod id (read off a pasted
+// item) is the one in its place with the same words, so a set roll on it reads
+// as a change, not as a new mod beside a struck-through old one.
+const shape = (m: ItemMod) => m.lines.map(l => l.replace(/-?\d+(?:\.\d+)?/g, '#')).join('\n')
+const same = (p: ItemMod, m: ItemMod, before: ItemMod[]) => p === m ||
+  (p.mod ? p.mod === m.mod && p.gen === m.gen
+    : !m.mod && p.gen === m.gen && before.indexOf(p) === props.item.mods.indexOf(m) && shape(p) === shape(m))
+
 const modRows = computed(() => {
   const prev = props.fresh ? props.prev : null
   const rows = props.item.mods.map(m => {
-    const was = prev?.mods.find(p => p === m || (p.mod && p.mod === m.mod && p.gen === m.gen))
+    const was = prev?.mods.find(p => same(p, m, prev.mods))
     const anim = prev ? (!was ? 'new' : was.lines.join() !== m.lines.join() ? 'rr' : '') : ''
     return {
       mod: m as ItemMod | null,
@@ -262,7 +275,7 @@ const modRows = computed(() => {
   // What the press took off: shown once, fading out.
   if (prev) {
     for (const p of prev.mods) {
-      if (props.item.mods.some(m => m === p || (m.mod && m.mod === p.mod && m.gen === p.gen))) continue
+      if (props.item.mods.some(m => same(p, m, prev.mods))) continue
       // A reveal swaps the unrevealed line for its mod: nothing was taken off.
       if (p.unrevealed && props.item.mods.length === prev.mods.length) continue
       // So does the Reforging Bench for a mark.
@@ -327,15 +340,20 @@ const openText = computed(() => {
 /* The roll bars: thin, gold to where the roll sits, bright at the top of its range. */
 /* Under the line's text, in its own padding: the row's middle stays on the text, so a click there opens or uses the mod. */
 .withRolls { position: relative; padding-bottom: 7px; }
-.rolls { position: absolute; left: 0; right: 0; bottom: 1px; height: 5px; display: flex; justify-content: center; gap: var(--w-s2); pointer-events: none; }
-.rolls > .roll { pointer-events: auto; }
+/* Hidden until the row is hovered (or a bar is focused or dragged); the space stays, so nothing moves. */
+/* Two rolls on a line ("Adds 9(8-10) to 15(14-16)") share the line's width: the bars shrink, the ends stay. */
+.rolls { position: absolute; left: 0; right: 0; bottom: 1px; height: 5px; display: flex; justify-content: center; gap: var(--w-s3, 12px); pointer-events: none; opacity: 0; transition: opacity 0.12s; }
+.live:hover .rolls, .rolls:has(:focus-visible), .rolls.rollsOn { opacity: 1; }
+.rollSet { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; }
+.rollSet > .roll { pointer-events: auto; flex: 0 1 6.5rem; min-width: 2rem; }
+.rollEnd { flex: none; font-size: calc(11px * var(--w-text-scale, 1)); line-height: 0; color: var(--w-text-faint, #6f6858); font-variant-numeric: tabular-nums; }
 .rollsOff { visibility: hidden; }
 /* !important over the game look's own sliders (controls.css), which are 16px tall with a bronze handle. */
 .roll { -webkit-appearance: none !important; appearance: none !important; display: block; width: 6.5rem; height: 5px !important; margin: 0; padding: 0; border: 0; border-radius: 2px; cursor: ew-resize !important; background: linear-gradient(90deg, var(--w-gold-fade, #7a6340) var(--fill), var(--w-well-line, #3a3023) var(--fill)) !important; }
 .roll.max { background: linear-gradient(90deg, var(--w-gold-hi, #ffe2a0) var(--fill), var(--w-well-line, #3a3023) var(--fill)) !important; }
 .roll::-webkit-slider-runnable-track { height: 5px !important; background: transparent !important; border: 0 !important; box-shadow: none !important; }
 .roll::-webkit-slider-thumb { -webkit-appearance: none !important; width: 6px !important; height: 9px !important; margin-top: -2px !important; border-radius: 1px; background: var(--w-gold, #d9c08a) !important; border: 1px solid #000 !important; box-shadow: none !important; opacity: 0; }
-.live:hover .roll::-webkit-slider-thumb, .roll:focus-visible::-webkit-slider-thumb { opacity: 1; }
+.live:hover .roll::-webkit-slider-thumb, .rollsOn .roll::-webkit-slider-thumb, .roll:focus-visible::-webkit-slider-thumb { opacity: 1; }
 .roll:focus-visible { outline: 1px solid var(--w-accent); outline-offset: 2px; }
 .glow { box-shadow: 0 0 0 1px rgba(255, 226, 160, 0.55), 0 0 10px rgba(255, 200, 90, 0.35); background: rgba(255, 210, 120, 0.07); }
 .pipRow { flex-direction: row; justify-content: center; gap: var(--w-s4); }
