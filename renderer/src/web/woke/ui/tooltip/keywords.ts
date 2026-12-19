@@ -24,7 +24,11 @@ export interface Keywords {
   entry: (id: string) => { term: string, definition: string } | null
   /** A text split where it names keywords. */
   split: (text: string) => KeywordPiece[]
+  /** Every keyword, with the phrases that link to it (Ctrl+Space's keyword search). */
+  all: () => KeywordInfo[]
 }
+
+export interface KeywordInfo { id: string, term: string, definition: string, phrases: string[] }
 
 const MARKUP = /\[([^\]|\n]+)(?:\|([^\]\n]+))?\]/g
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -68,23 +72,41 @@ export function keywordsFrom (file: KeywordFile): Keywords {
     out.push(...plain(text.slice(last)))
     return out
   }
-  return { entry, split }
+  let list: KeywordInfo[] | null = null
+  const all = () => {
+    if (!list) {
+      const phrasesOf = new Map<string, string[]>()
+      for (const [phrase, id] of file.p) phrasesOf.set(id, [...phrasesOf.get(id) ?? [], phrase])
+      list = Object.entries(file.k).map(([id, [term, definition]]) => ({ id, term, definition, phrases: phrasesOf.get(id) ?? [] }))
+    }
+    return list
+  }
+  return { entry, split, all }
 }
 
-const NONE: Keywords = { entry: () => null, split: text => text ? [{ text }] : [] }
+const NONE: Keywords = { entry: () => null, split: text => text ? [{ text }] : [], all: () => [] }
 
 /** The keywords of the game the data is for, once loaded; none until then. */
 export const keywords = shallowRef<Keywords>(NONE)
 
 let asked: string | null = null
+let loadedFile: string | null = null
+const fileForGame = () => isPoe2Data() ? 'poe2/keywords.json' : 'tips/keywords.json'
+/** The running game's keywords, or null while they load (right after a game
+ * switch the ref still holds the other game's). Starts the load. */
+export function gameKeywords (): Keywords | null {
+  loadKeywords()
+  const kw = keywords.value
+  return loadedFile === fileForGame() ? kw : null
+}
 /** Loads the game's keywords (once per game); a failed load leaves none. */
 export function loadKeywords (): void {
-  const file = isPoe2Data() ? 'poe2/keywords.json' : 'tips/keywords.json'
+  const file = fileForGame()
   if (asked === file) return
   asked = file
   fetch(dataFileUrl(file))
     .then(r => { if (!r.ok) throw new Error(`${file}: HTTP ${r.status}`); return r.json() as Promise<KeywordFile> })
-    .then((f) => { if (asked === file) keywords.value = keywordsFrom(f) })
+    .then((f) => { if (asked === file) { loadedFile = file; keywords.value = keywordsFrom(f) } })
     .catch((e) => { console.warn('[tip] keywords', e); if (asked === file) asked = null })
 }
 
