@@ -248,6 +248,11 @@ test('Megalomaniac: a PoE 2 notable searches the PoE 2 trade site by its Allocat
   await expect(notable).toBeVisible(SLOW)
   await notable.click()
   await expect(notable).toHaveAttribute('data-state', 'want')
+  // Group heads draw their tag's icon, round (tag icons; the art itself is checked on Pale Sovereign and Rare jewels).
+  const headIcon = win.locator('[data-qa="megalo-group"]').first().locator('[data-tag-icon]').first()
+  await expect(headIcon).toBeVisible()
+  const hb = await headIcon.boundingBox()
+  expect(hb && Math.abs(hb.width - hb.height) < 0.5).toBe(true)
   // Rows with a fixed weight column: editing a weight never changes the row's size (jewel polish 3).
   const box = await notable.boundingBox()
   await notable.locator('[data-qa="megalo-weight"]').fill('40')
